@@ -4924,5 +4924,151 @@
     "id": 1617,
     "title": "Stitch City",
     "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Geometric"
+    ],
+    "description": "Strata Bars — vertical felt-like columns with stacked color bands that rise and fall like a slow equalizer",
+    "file": "strata_bars.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1618,
+    "title": "Strata Bars",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Geometric"
+    ],
+    "description": "Signal Collage v3 — posterized warped fields, outlined and extruded planes, hatch patches, faceted dry-brush shards, arc bands, ball-ended rods, op-art forms, glitch slices and routing lines",
+    "file": "signal_collage.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1619,
+    "title": "Signal Collage",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "3D"
+    ],
+    "description": "Figure Blobs — a raymarched figure assembled from matte 3D solids (boxes, cylinders, cones, spheres) that can melt into each other",
+    "file": "figure_blobs.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1620,
+    "title": "Figure Blobs",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Geometric"
+    ],
+    "description": "Roy v2 — pop-print collage with an optional cut-out relief look: layers lift off the page with parallax, drop shadows, slab edges, rim light and punched dots",
+    "file": "roy.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1621,
+    "title": "Roy",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "3D",
+      "Ethereal"
+    ],
+    "description": "Aura Figure — a soft raymarched humanoid with a flowing iridescent gradient skin, blurred edges and a glow halo, on a white or dark ground",
+    "file": "aura_figure.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1622,
+    "title": "Aura Figure",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "3D"
+    ],
+    "description": "Gradient Street — a raymarched street canyon of block buildings and toy cars and trucks driving toward a low sun, with every surface coloured by soft gradients",
+    "file": "gradient_street.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1623,
+    "title": "Gradient Street",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Geometric"
+    ],
+    "description": "Cosmic Geometry — non-objective composition: a big disc with an orbiting sphere, a gradient wedge, disc clusters, crescents, haloed squares, rings, staff lines and small drifting marks on a pale or dark ground",
+    "file": "cosmic_geometry.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1624,
+    "title": "Cosmic Geometry",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Text"
+    ],
+    "description": "Alphabet Grid — a stitched-looking quilt of coloured squares, each holding a block letter (or a set of colour bars) that keeps flipping to new letters and colours",
+    "file": "alphabet_grid.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1625,
+    "title": "Alphabet Grid",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "3D",
+      "Nature"
+    ],
+    "description": "Shell 3D — a raymarched spiral shell built from tiled, studded whorls, hollow with an open mouth, drawn in graphite tones or a pearl gradient",
+    "file": "shell_3d.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1626,
+    "title": "Shell 3D",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Particles",
+      "Fluid"
+    ],
+    "description": "Bead Flow — a folded liquid surface carpeted with glossy beads, pushed around by vortices, turbulence and gravity, with parallax depth, shadows and specular lighting",
+    "file": "bead_flow.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1627,
+    "title": "Bead Flow",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Organic"
+    ],
+    "description": "Wash Stipple Veil — three surfaces sharing one flow: a soft stained colour wash with specks and drips, stippled contour bands of dots, and a pale brushed veil with broken gaps",
+    "file": "wash_stipple_veil.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1628,
+    "title": "Wash Stipple Veil",
+    "type": "generator"
   }
 ]
