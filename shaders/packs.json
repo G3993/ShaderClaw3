@@ -1371,5 +1371,134 @@
   },
   "ny_times": {
     "group": "shades_of_new_york"
+  },
+  "ny_grid_canyon": {
+    "group": "shades_of_new_york"
+  },
+  "ny_express": {
+    "group": "shades_of_new_york"
+  },
+  "ny_fire_escapes": {
+    "group": "shades_of_new_york"
+  },
+  "ny_fire_escape_shadows": {
+    "group": "shades_of_new_york"
+  },
+  "ny_curtain_wall": {
+    "group": "shades_of_new_york"
+  },
+  "ny_lines": {
+    "group": "shades_of_new_york"
+  },
+  "ny_skyline_code": {
+    "group": "shades_of_new_york"
+  },
+  "ny_rush": {
+    "group": "shades_of_new_york"
+  },
+  "ny_isolines": {
+    "group": "shades_of_new_york"
+  },
+  "ny_murmur": {
+    "group": "shades_of_new_york"
+  },
+  "ny_kintsugi": {
+    "group": "shades_of_new_york"
+  },
+  "ny_rumble": {
+    "group": "shades_of_new_york"
+  },
+  "ny_third_rail": {
+    "group": "shades_of_new_york"
+  },
+  "ny_scratchiti": {
+    "group": "shades_of_new_york"
+  },
+  "ny_bucket_seats": {
+    "group": "shades_of_new_york"
+  },
+  "ny_platform_puddle": {
+    "group": "shades_of_new_york"
+  },
+  "ny_turnstile": {
+    "group": "shades_of_new_york"
+  },
+  "ny_passing_train": {
+    "group": "shades_of_new_york"
+  },
+  "ny_grate_wind": {
+    "group": "shades_of_new_york"
+  },
+  "ny_whole_car": {
+    "group": "shades_of_new_york"
+  },
+  "ny_manhole": {
+    "group": "shades_of_new_york"
+  },
+  "ny_hydrant": {
+    "group": "shades_of_new_york"
+  },
+  "ny_walk_signal": {
+    "group": "shades_of_new_york"
+  },
+  "ny_headlights": {
+    "group": "shades_of_new_york"
+  },
+  "ny_taxi_line": {
+    "group": "shades_of_new_york"
+  },
+  "ny_wheatpaste": {
+    "group": "shades_of_new_york"
+  },
+  "ny_cast_iron": {
+    "group": "shades_of_new_york"
+  },
+  "ny_gargoyle": {
+    "group": "shades_of_new_york"
+  },
+  "ny_ghost_sign": {
+    "group": "shades_of_new_york"
+  },
+  "ny_brick": {
+    "group": "shades_of_new_york"
+  },
+  "ny_sticker_pole": {
+    "group": "shades_of_new_york"
+  },
+  "ny_tabloid": {
+    "group": "shades_of_new_york"
+  },
+  "ny_receipt": {
+    "group": "shades_of_new_york"
+  },
+  "ny_greek_cup": {
+    "group": "shades_of_new_york"
+  },
+  "ny_laundromat": {
+    "group": "shades_of_new_york"
+  },
+  "ny_slush": {
+    "group": "shades_of_new_york"
+  },
+  "ny_windshield": {
+    "group": "shades_of_new_york"
+  },
+  "ny_blackout": {
+    "group": "shades_of_new_york"
+  },
+  "ny_snow_day": {
+    "group": "shades_of_new_york"
+  },
+  "ny_thunder": {
+    "group": "shades_of_new_york"
+  },
+  "ny_east_river": {
+    "group": "shades_of_new_york"
+  },
+  "nyc_laser_sculptor": {
+    "group": "studio"
+  },
+  "new_run": {
+    "group": "studio"
   }
 }
