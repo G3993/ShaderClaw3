@@ -5070,5 +5070,18 @@
     "id": 1628,
     "title": "Wash Stipple Veil",
     "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Holiday"
+    ],
+    "description": "Nutcracker at Midnight. A ceiling music box with six lacquered guards, a winter palace and an ice chandelier. Set Music box to zero to still the procession. Framing leaves room for projector overscan.",
+    "file": "nutcracker_midnight.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1629,
+    "title": "Nutcracker at Midnight",
+    "type": "generator"
   }
 ]
