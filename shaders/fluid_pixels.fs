@@ -1,184 +1,255 @@
 /*{
-    "DESCRIPTION": "Dynamic Pixel Grid with Procedural Noise Animation",
-    "CREDIT": "By fluidstorm.com (ISF)",
-    "CATEGORIES": [
-        "Generator"
-    ],
-    "INPUTS": [
-        {
-            "NAME": "zoom",
-            "TYPE": "float",
-            "MIN": 0.01,
-            "MAX": 0.5,
-            "DEFAULT": 0.42
-        },
-        {
-            "NAME": "horizontalScale",
-            "TYPE": "float",
-            "LABEL": "Horizontal Scale",
-            "MIN": 0.1,
-            "MAX": 10.0,
-            "DEFAULT": 1.8
-        },
-        {
-            "NAME": "verticalScale",
-            "TYPE": "float",
-            "LABEL": "Vertical Scale",
-            "MIN": 0.1,
-            "MAX": 10.0,
-            "DEFAULT": 1.4
-        },
-        {
-            "NAME": "gridSize",
-            "TYPE": "float",
-            "LABEL": "Grid Size",
-            "MIN": 1.0,
-            "MAX": 20.0,
-            "DEFAULT": 12.9
-        },
-        {
-            "NAME": "spacing",
-            "TYPE": "float",
-            "MIN": 0.0,
-            "MAX": 5.0,
-            "DEFAULT": 1.0
-        },
-        {
-            "NAME": "speed",
-            "TYPE": "float",
-            "MIN": 0.01,
-            "MAX": 0.5,
-            "DEFAULT": 0.1
-        },
-        {
-            "NAME": "maxOpacity",
-            "TYPE": "float",
-            "LABEL": "Max Opacity",
-            "MIN": 0.1,
-            "MAX": 1.0,
-            "DEFAULT": 1.0
-        },
-        {
-            "NAME": "octaves",
-            "TYPE": "float",
-            "MIN": 1.0,
-            "MAX": 8.0,
-            "DEFAULT": 1.0
-        },
-        {
-            "NAME": "persistence",
-            "TYPE": "float",
-            "MIN": 0.1,
-            "MAX": 1.0,
-            "DEFAULT": 0.6
-        },
-        {
-            "NAME": "lacunarity",
-            "TYPE": "float",
-            "MIN": 1.0,
-            "MAX": 4.0,
-            "DEFAULT": 2.2
-        },
-        {
-            "NAME": "colorRamp0",
-            "TYPE": "color",
-            "LABEL": "Color Low",
-            "DEFAULT": [0.0, 0.0, 0.0, 1.0]
-        },
-        {
-            "NAME": "colorRamp0Pos",
-            "TYPE": "float",
-            "LABEL": "Low Position",
-            "MIN": 0.0,
-            "MAX": 1.0,
-            "DEFAULT": 0.0
-        },
-        {
-            "NAME": "colorRamp0Alpha",
-            "TYPE": "float",
-            "LABEL": "Low Alpha",
-            "MIN": 0.0,
-            "MAX": 1.0,
-            "DEFAULT": 1.0
-        },
-        {
-            "NAME": "colorRamp1",
-            "TYPE": "color",
-            "LABEL": "Color Mid",
-            "DEFAULT": [1.0, 1.0, 1.0, 1.0]
-        },
-        {
-            "NAME": "colorRamp1Pos",
-            "TYPE": "float",
-            "LABEL": "Mid Position",
-            "MIN": 0.0,
-            "MAX": 1.0,
-            "DEFAULT": 0.5
-        },
-        {
-            "NAME": "colorRamp1Alpha",
-            "TYPE": "float",
-            "LABEL": "Mid Alpha",
-            "MIN": 0.0,
-            "MAX": 1.0,
-            "DEFAULT": 1.0
-        },
-        {
-            "NAME": "colorRamp2",
-            "TYPE": "color",
-            "LABEL": "Color High",
-            "DEFAULT": [1.0, 1.0, 1.0, 1.0]
-        },
-        {
-            "NAME": "colorRamp2Pos",
-            "TYPE": "float",
-            "LABEL": "High Position",
-            "MIN": 0.0,
-            "MAX": 1.0,
-            "DEFAULT": 1.0
-        },
-        {
-            "NAME": "colorRamp2Alpha",
-            "TYPE": "float",
-            "LABEL": "High Alpha",
-            "MIN": 0.0,
-            "MAX": 1.0,
-            "DEFAULT": 1.0
-        },
-        {
-            "NAME": "noiseStyle",
-            "TYPE": "long",
-            "LABEL": "Noise Style",
-            "VALUES": [0, 1, 2, 3],
-            "LABELS": ["Basic", "Clouds", "Turbulent", "Marble"],
-            "DEFAULT": 3
-        },
-        {
-            "NAME": "backgroundColor",
-            "TYPE": "color",
-            "LABEL": "Background",
-            "DEFAULT": [0.0, 0.0, 0.0, 1.0]
-        },
-        {
-            "NAME": "inputTex",
-            "TYPE": "image",
-            "LABEL": "Texture"
-        },
-        {
-            "NAME": "texMix",
-            "TYPE": "float",
-            "LABEL": "Texture Mix",
-            "MIN": 0.0,
-            "MAX": 1.0,
-            "DEFAULT": 0.0
-        },
-        {
-            "NAME": "useBackgroundColor",
-            "TYPE": "bool",
-            "LABEL": "Use Background",
-            "DEFAULT": true
-        }
-    ]
+  "DESCRIPTION": "Dynamic Pixel Grid with Procedural Noise Animation",
+  "CREDIT": "By fluidstorm.com (ISF)",
+  "CATEGORIES": [
+    "Generator"
+  ],
+  "INPUTS": [
+    {
+      "NAME": "maxOpacity",
+      "TYPE": "float",
+      "LABEL": "Max Opacity",
+      "MIN": 0.1,
+      "MAX": 1,
+      "DEFAULT": 1
+    },
+    {
+      "NAME": "octaves",
+      "TYPE": "float",
+      "MIN": 1,
+      "MAX": 8,
+      "DEFAULT": 1,
+      "LABEL": "Octaves"
+    },
+    {
+      "NAME": "persistence",
+      "TYPE": "float",
+      "MIN": 0.1,
+      "MAX": 1,
+      "DEFAULT": 0.6,
+      "LABEL": "Persistence"
+    },
+    {
+      "NAME": "lacunarity",
+      "TYPE": "float",
+      "MIN": 1,
+      "MAX": 4,
+      "DEFAULT": 2.2,
+      "LABEL": "Lacunarity"
+    },
+    {
+      "NAME": "noiseStyle",
+      "TYPE": "long",
+      "LABEL": "Noise Style",
+      "VALUES": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "LABELS": [
+        "Basic",
+        "Clouds",
+        "Turbulent",
+        "Marble"
+      ],
+      "DEFAULT": 3
+    },
+    {
+      "NAME": "inputTex",
+      "TYPE": "image",
+      "LABEL": "Texture"
+    },
+    {
+      "NAME": "texMix",
+      "TYPE": "float",
+      "LABEL": "Texture Mix",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0
+    },
+    {
+      "NAME": "horizontalScale",
+      "TYPE": "float",
+      "LABEL": "Horizontal Scale",
+      "MIN": 0.1,
+      "MAX": 10,
+      "DEFAULT": 1.8,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "verticalScale",
+      "TYPE": "float",
+      "LABEL": "Vertical Scale",
+      "MIN": 0.1,
+      "MAX": 10,
+      "DEFAULT": 1.4,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "gridSize",
+      "TYPE": "float",
+      "LABEL": "Grid Size",
+      "MIN": 1,
+      "MAX": 20,
+      "DEFAULT": 12.9,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "spacing",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 5,
+      "DEFAULT": 1,
+      "LABEL": "Spacing",
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "speed",
+      "TYPE": "float",
+      "MIN": 0.01,
+      "MAX": 0.5,
+      "DEFAULT": 0.1,
+      "LABEL": "Speed",
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "colorRamp0",
+      "TYPE": "color",
+      "LABEL": "Color Low",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp0Pos",
+      "TYPE": "float",
+      "LABEL": "Low Position",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp0Alpha",
+      "TYPE": "float",
+      "LABEL": "Low Alpha",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 1,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp1",
+      "TYPE": "color",
+      "LABEL": "Color Mid",
+      "DEFAULT": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp1Pos",
+      "TYPE": "float",
+      "LABEL": "Mid Position",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0.5,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp1Alpha",
+      "TYPE": "float",
+      "LABEL": "Mid Alpha",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 1,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp2",
+      "TYPE": "color",
+      "LABEL": "Color High",
+      "DEFAULT": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp2Pos",
+      "TYPE": "float",
+      "LABEL": "High Position",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 1,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorRamp2Alpha",
+      "TYPE": "float",
+      "LABEL": "High Alpha",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 1,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "hueShift",
+      "TYPE": "float",
+      "LABEL": "Hue Shift",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorBoost",
+      "TYPE": "float",
+      "LABEL": "Color Boost",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "zoom",
+      "TYPE": "float",
+      "MIN": 0.01,
+      "MAX": 0.5,
+      "DEFAULT": 0.42,
+      "LABEL": "Zoom",
+      "GROUP": "Camera / Layout"
+    },
+    {
+      "NAME": "backgroundColor",
+      "TYPE": "color",
+      "LABEL": "Background",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "useBackgroundColor",
+      "TYPE": "bool",
+      "LABEL": "Use Background",
+      "DEFAULT": true,
+      "GROUP": "Background"
+    }
+  ]
 }*/
 
 #ifdef GL_ES
@@ -285,45 +356,75 @@ vec4 getColorFromRamp(float t) {
 
 void main() {
     vec2 pix = gl_FragCoord.xy;
-    float gs = max(gridSize * (1.0 + audioBass * 0.5), 1.0);
+    // Non-gating: base alive at audio=0 with subtle idle breath
+    float idlePulse = 1.0 + 0.04 * sin(TIME * 0.7);
+    float gs = max(gridSize * (1.0 + audioBass * 0.5) * idlePulse, 1.0);
     vec2 cell = floor(pix / gs);
     vec2 within = mod(pix, gs);
     float gap = spacing;
 
-    if (useBackgroundColor) {
-        gl_FragColor = backgroundColor;
-    } else {
-        gl_FragColor = vec4(0.0);
+    vec4 bgColor = useBackgroundColor ? backgroundColor : vec4(0.0);
+
+    // Soft AA on cell boundaries: derive a coverage mask via smoothstep+fwidth.
+    // Preserves the pixel-grid aesthetic at small AA width while killing aliasing.
+    float aaW = max(fwidth(pix.x) + fwidth(pix.y), 0.0001) * 0.75;
+    float maskX = smoothstep(gap - aaW, gap + aaW, within.x)
+                * (1.0 - smoothstep(gs - gap - aaW, gs - gap + aaW, within.x));
+    float maskY = smoothstep(gap - aaW, gap + aaW, within.y)
+                * (1.0 - smoothstep(gs - gap - aaW, gs - gap + aaW, within.y));
+    float cellMask = maskX * maskY;
+
+    vec2 cellUV = (cell * gs + gs * 0.5) / RENDERSIZE.xy;
+    vec3 pos = vec3(cellUV.x / zoom * horizontalScale, cellUV.y / zoom * verticalScale, TIME * speed * (1.0 + audioHigh * 3.0));
+    float noiseValue = fbm(pos);
+
+    int ns = int(noiseStyle);
+    if (ns == 3) {
+        noiseValue = sin(noiseValue * 10.0 + TIME * 0.05 * speed);
+    } else if (ns == 2) {
+        noiseValue = abs(noiseValue);
+    } else if (ns == 1) {
+        noiseValue = smoothstep(-0.5, 0.5, noiseValue);
     }
 
-    if (within.x >= gap && within.x <= gs - gap && within.y >= gap && within.y <= gs - gap) {
-        vec2 cellUV = (cell * gs + gs * 0.5) / RENDERSIZE.xy;
-        vec3 pos = vec3(cellUV.x / zoom * horizontalScale, cellUV.y / zoom * verticalScale, TIME * speed * (1.0 + audioHigh * 3.0));
-        float noiseValue = fbm(pos);
+    float intensity = (noiseValue + 1.0) * 0.5;
+    vec4 color = getColorFromRamp(intensity);
 
-        int ns = int(noiseStyle);
-        if (ns == 3) {
-            noiseValue = sin(noiseValue * 10.0 + TIME * 0.05 * speed);
-        } else if (ns == 2) {
-            noiseValue = abs(noiseValue);
-        } else if (ns == 1) {
-            noiseValue = smoothstep(-0.5, 0.5, noiseValue);
-        }
-
-        float intensity = (noiseValue + 1.0) * 0.5;
-        vec4 color = getColorFromRamp(intensity);
-
-        // Texture sampling: each pixel cell samples from the texture at its center
-        vec4 texSample = texture2D(inputTex, cellUV);
-        if (texSample.a > 0.01 && texMix > 0.001) {
-            // Mix texture color with the noise-driven color ramp
-            vec3 texCol = texSample.rgb;
-            // Noise modulates the texture brightness
-            texCol *= (0.3 + intensity * 0.7);
-            color.rgb = mix(color.rgb, texCol, texMix);
-        }
-
-        color.a *= maxOpacity;
-        gl_FragColor = color;
+    // Texture sampling: each pixel cell samples from the texture at its center
+    vec4 texSample = texture2D(inputTex, cellUV);
+    if (texSample.a > 0.01 && texMix > 0.001) {
+        vec3 texCol = texSample.rgb;
+        texCol *= (0.3 + intensity * 0.7);
+        color.rgb = mix(color.rgb, texCol, texMix);
     }
+
+    // HDR PEAKS: hot fluid cores push into 1.4-2.5 linear so bloom catches them.
+    // Curve: quiet mids stay ~1.0, top quartile lifts hard. Audio adds extra heat
+    // but base lift is fully alive at audio=0.
+    float hot = smoothstep(0.65, 0.98, intensity);
+    float peakBoost = 1.0 + hot * (1.1 + audioHigh * 0.6); // ~1.0 -> ~2.1-2.7
+    color.rgb *= peakBoost;
+
+    color.a *= maxOpacity;
+
+    // Composite: cellMask blends fluid pixel over background with soft AA edges.
+    // HDR-safe: no clamp, no tonemap — bright cores stay >1.0 for bloom.
+    float coverage = cellMask * color.a;
+
+    // ---- universal color block (defaults = no-op) ----
+    // (background handled by the existing backgroundColor/useBackgroundColor inputs)
+    vec3 uc = mix(bgColor.rgb, color.rgb, coverage);
+    float ucL = dot(uc, vec3(0.299, 0.587, 0.114));
+    uc = mix(vec3(ucL), uc, colorBoost);                   // saturation
+    if (hueShift > 0.0005) {                               // cheap hue rotate (YIQ)
+        float hA = hueShift * 6.2831853;
+        float hC = cos(hA), hS = sin(hA);
+        mat3 hM = mat3(0.299,0.587,0.114, 0.299,0.587,0.114, 0.299,0.587,0.114)
+                + hC * mat3(0.701,-0.587,-0.114, -0.299,0.413,-0.114, -0.300,-0.588,0.886)
+                + hS * mat3(0.168,0.330,-0.497, -0.328,0.035,0.292, 1.250,-1.050,-0.203);
+        uc = clamp(hM * uc, 0.0, 1.0);
+    }
+
+    gl_FragColor.rgb = uc;
+    gl_FragColor.a = mix(bgColor.a, color.a, cellMask);
 }

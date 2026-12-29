@@ -1,40 +1,92 @@
 /*{
-	"DESCRIPTION": "Animated spherical fibonacci dot pattern on a rotating sphere",
-	"CREDIT": "isf convert vdmo",
-	"CATEGORIES": [
-		"Generator"
-	],
-	"INPUTS": [
-		{
-			"NAME": "rotSpeed",
-			"TYPE": "float",
-			"MIN": 0.0,
-			"MAX": 1.0,
-			"DEFAULT": 0.15
-		},
-		{
-			"NAME": "animSpeed",
-			"TYPE": "float",
-			"MIN": 0.0,
-			"MAX": 5.0,
-			"DEFAULT": 1.0
-		},
-		{
-			"NAME": "dotColor",
-			"TYPE": "color",
-			"DEFAULT": [1.0, 1.0, 1.0, 1.0]
-		},
-		{
-			"NAME": "bgColor",
-			"TYPE": "color",
-			"DEFAULT": [0.013, 0.014, 0.017, 1.0]
-		},
-		{
-			"NAME": "innerColor",
-			"TYPE": "color",
-			"DEFAULT": [0.0, 0.0, 0.0, 1.0]
-		}
-    ]
+  "DESCRIPTION": "Animated spherical fibonacci dot pattern on a rotating sphere",
+  "CREDIT": "isf convert vdmo",
+  "CATEGORIES": [
+    "Generator"
+  ],
+  "INPUTS": [
+    {
+      "NAME": "rotSpeed",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0.15,
+      "LABEL": "Rotation Speed",
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "animSpeed",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 5,
+      "DEFAULT": 1,
+      "LABEL": "Animation Speed",
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "dotColor",
+      "TYPE": "color",
+      "DEFAULT": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "LABEL": "Dot Color",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "innerColor",
+      "TYPE": "color",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "LABEL": "Inner Color",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "hueShift",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "LABEL": "Hue Shift",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorBoost",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "LABEL": "Color Boost",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "bgColor",
+      "TYPE": "color",
+      "DEFAULT": [
+        0.013,
+        0.014,
+        0.017,
+        1
+      ],
+      "GROUP": "Background",
+      "LABEL": "Background"
+    },
+    {
+      "NAME": "audioReact",
+      "LABEL": "Audio React",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "GROUP": "Audio Reactivity"
+    }
+  ]
 }*/
 
 vec3 iResolution = vec3(RENDERSIZE, 1.);
@@ -263,7 +315,16 @@ float Sph(float x, float rr) { return sqrt(rr - x*x); }
 float SphX0(float d, float rr0, float rr1) { return 0.5 * (d + (rr0 - rr1) / d); }
 
 vec3 EvalSceneCol(vec3 cpos, mat3 cam_mat, float focalLen, vec2 uv0)
-{      
+{
+    // Non-gating audio: alive at audio=0; audioReact only adds on top.
+    // Soft knees with 0.90-0.95 ceilings: raw audioLevel sat near-constant on
+    // EDM (pegged = deaf), so follow the bands that keep oscillating instead,
+    // plus a decaying beat trace. Low floors catch ambient's gentle swells.
+    float aR   = clamp(audioReact, 0.0, 2.0);
+    float aBas = pow(smoothstep(0.03, 0.95, audioBass), 1.3) * aR;
+    float aMid = pow(smoothstep(0.04, 0.90, audioMid), 1.2) * aR;
+    float aHi  = pow(smoothstep(0.08, 0.95, audioHigh), 1.2) * aR;
+    float aHit = audioBeatPulse * audioBeatPulse * aR;
     vec3 cBG = bgColor.rgb;
 
         
@@ -311,9 +372,11 @@ vec3 EvalSceneCol(vec3 cpos, mat3 cam_mat, float focalLen, vec2 uv0)
 	rra = (Pow2(rra)*2.-1.);
     #endif
         
-	rra = mix(abs(rra), Pow2(rra), 0.75);        
-      
-    rr = 0.0025/s * rra; 
+	rra = mix(abs(rra), Pow2(rra), 0.75);
+
+    // Bass breathes the dot radius (visible structural depth for ambient
+    // swells); each beat pops it slightly then eases back. Silence = 1.0x.
+    rr = 0.0025/s * rra * (1.0 + 0.50 * aBas + 0.30 * aHit);
     }
     
     
@@ -336,14 +399,20 @@ vec3 EvalSceneCol(vec3 cpos, mat3 cam_mat, float focalLen, vec2 uv0)
 
     vec4 r = ProjDisk(rdir0, dp_c, dn_c, d0rr);        
 
-    float cmask = clamp01(-r.w * rsqrt(dot(r.xy, r.xy))*rdir0S * maskS);
+    // Soft AA: smoothstep on the analytical edge softens the step into the disk
+    // mask. Width derived from the same -r.w/|r.xy|*rdir0S*maskS quantity, so
+    // edges that span ~1 pixel get a half-pixel feather. Preserves the original
+    // analytical AA but removes residual hard pixels for bloom cleanliness.
+    float edge0 = -r.w * rsqrt(dot(r.xy, r.xy)) * rdir0S * maskS;
+    float cmask = smoothstep(0.0, 1.0, clamp01(edge0));
 
     float cmask2 = 0.0;
     {
         vec3 d1c = n2 * (x0 - 0.005);
 
         vec4 r = ProjDisk(rdir0, (d1c - cpos) * cam_mat, n2 * cam_mat, (1.0 - x0*x0)*rra);
-        cmask2 = clamp01(-r.w * rsqrt(dot(r.xy, r.xy))*rdir0S * maskS);
+        float edge1 = -r.w * rsqrt(dot(r.xy, r.xy)) * rdir0S * maskS;
+        cmask2 = smoothstep(0.0, 1.0, clamp01(edge1));
     }
 
 
@@ -373,7 +442,19 @@ vec3 EvalSceneCol(vec3 cpos, mat3 cam_mat, float focalLen, vec2 uv0)
     //vec3 cX = mix(cB, cR, lerpF);
     //vec3 cY = mix(cR, cB, lerpF);
 
-    return mix(cBG, mix(cR, innerColor.rgb, cmask2), cmask);        
+    // HDR PEAKS: core highlights pushed into linear HDR so Phase Q v4 bloom
+    // catches them. Base shell at 1.4x linear, accent flash on rra (sin-driven
+    // anim peak) lifts to ~2.5x, with audio adding non-gating boost on top.
+    // Outer dot stays in canonical range; inner core does the HDR work.
+    float corePeak = 1.4 + 0.85 * Pow2(rra) + aMid * 0.7 + aHi * 0.4 + aHit * 0.5;
+    vec3 cCore = mix(cR, innerColor.rgb, cmask2) * corePeak;
+    // Outer disk gets a gentler audio-driven lift so bass beats add weight
+    // without altering the silhouette.
+    vec3 cDot = cR * (1.0 + aBas * 0.35);
+    vec3 cIn  = mix(cDot, cCore, cmask2);
+
+    return mix(cBG, cIn, cmask);
+    //return mix(cBG, mix(cR, innerColor.rgb, cmask2), cmask);
     //return mix(cBG, mix(cR, cB, cmask2), cmask);
     //return mix(cBG, mix(cX, cY, cmask2), cmask);        
     //return mix(cBG, mix(cW, cX, cmask2), cmask);
@@ -458,10 +539,25 @@ void mainImage( out vec4 outCol, in vec2 uv0 )
 
     #endif
 
-    float	alpha = (col.r + col.g + col.b);
-	outCol = vec4(GammaEncode(clamp01(col)), alpha);
+    // Linear HDR out: no clamp, no gamma encode. Phase Q v4 bloom expects
+    // unclamped linear values so the >1.0 cores actually contribute light.
+    // Alpha computed from luminance proxy so the original additive feel holds.
+    float alpha = clamp01((col.r + col.g + col.b));
+    outCol = vec4(col, alpha);
 }
 
 void main(void) {
     mainImage(gl_FragColor, gl_FragCoord.xy);
+    // ---- universal color block (defaults = no-op; bgColor already native) ----
+    float ucL = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 uc = mix(vec3(ucL), gl_FragColor.rgb, colorBoost);
+    if (hueShift > 0.0005) {
+        float hueA = hueShift * 6.2831853;
+        float hueC = cos(hueA), hueS = sin(hueA);
+        mat3 hueM = mat3(0.299,0.587,0.114, 0.299,0.587,0.114, 0.299,0.587,0.114)
+                  + hueC * mat3(0.701,-0.587,-0.114, -0.299,0.413,-0.114, -0.300,-0.588,0.886)
+                  + hueS * mat3(0.168,0.330,-0.497, -0.328,0.035,0.292, 1.250,-1.050,-0.203);
+        uc = clamp(hueM * uc, 0.0, 1.0);
+    }
+    gl_FragColor.rgb = uc;
 }

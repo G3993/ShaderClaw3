@@ -1,26 +1,213 @@
 /*{
   "DESCRIPTION": "Balls — metallic spheres with selective Unreal-style bloom",
   "CREDIT": "ShaderClaw (inspired by three.js selective bloom example)",
-  "CATEGORIES": ["Generator", "3D"],
+  "CATEGORIES": [
+    "Generator",
+    "3D"
+  ],
   "INPUTS": [
-    { "NAME": "ballCount", "LABEL": "Count", "TYPE": "float", "DEFAULT": 25.0, "MIN": 5.0, "MAX": 50.0 },
-    { "NAME": "ballSize", "LABEL": "Size", "TYPE": "float", "DEFAULT": 0.35, "MIN": 0.05, "MAX": 1.0 },
-    { "NAME": "bloomStr", "LABEL": "Bloom", "TYPE": "float", "DEFAULT": 1.0, "MIN": 0.0, "MAX": 3.0 },
-    { "NAME": "bloomRadius", "LABEL": "Blur Size", "TYPE": "float", "DEFAULT": 1.0, "MIN": 0.1, "MAX": 3.0 },
-    { "NAME": "rotSpeed", "LABEL": "Orbit Speed", "TYPE": "float", "DEFAULT": 0.3, "MIN": 0.0, "MAX": 2.0 },
-    { "NAME": "bloomRatio", "LABEL": "Glow Ratio", "TYPE": "float", "DEFAULT": 0.4, "MIN": 0.0, "MAX": 1.0 },
-    { "NAME": "metallic", "LABEL": "Metallic", "TYPE": "float", "DEFAULT": 0.8, "MIN": 0.0, "MAX": 1.0 },
-    { "NAME": "audioDrive", "LABEL": "Audio Drive", "TYPE": "float", "DEFAULT": 1.0, "MIN": 0.0, "MAX": 5.0 },
-    { "NAME": "accentColor", "LABEL": "Color", "TYPE": "color", "DEFAULT": [1.0, 1.0, 1.0, 1.0] },
-    { "NAME": "bgColor", "LABEL": "Background", "TYPE": "color", "DEFAULT": [0.02, 0.02, 0.04, 1.0] },
-    { "NAME": "inputImage", "LABEL": "Texture", "TYPE": "image" },
-    { "NAME": "texMix", "LABEL": "Texture Mix", "TYPE": "float", "DEFAULT": 0.0, "MIN": 0.0, "MAX": 1.0 },
-    { "NAME": "transparentBg", "LABEL": "Transparent", "TYPE": "bool", "DEFAULT": 0.0 }
+    {
+      "NAME": "noiseTexture",
+      "LABEL": "Surface Noise",
+      "TYPE": "float",
+      "DEFAULT": 0.3,
+      "MIN": 0,
+      "MAX": 1
+    },
+    {
+      "NAME": "rimLight",
+      "LABEL": "Rim Light",
+      "TYPE": "float",
+      "DEFAULT": 0.5,
+      "MIN": 0,
+      "MAX": 2
+    },
+    {
+      "NAME": "shadowSoftness",
+      "LABEL": "Shadow Soft",
+      "TYPE": "float",
+      "DEFAULT": 0.6,
+      "MIN": 0,
+      "MAX": 1
+    },
+    {
+      "NAME": "bloomStr",
+      "LABEL": "Bloom",
+      "TYPE": "float",
+      "DEFAULT": 1,
+      "MIN": 0,
+      "MAX": 3
+    },
+    {
+      "NAME": "bloomRadius",
+      "LABEL": "Blur Size",
+      "TYPE": "float",
+      "DEFAULT": 1,
+      "MIN": 0.1,
+      "MAX": 3
+    },
+    {
+      "NAME": "bloomRatio",
+      "LABEL": "Glow Ratio",
+      "TYPE": "float",
+      "DEFAULT": 0.4,
+      "MIN": 0,
+      "MAX": 1
+    },
+    {
+      "NAME": "metallic",
+      "LABEL": "Metallic",
+      "TYPE": "float",
+      "DEFAULT": 0.8,
+      "MIN": 0,
+      "MAX": 1
+    },
+    {
+      "NAME": "inputImage",
+      "LABEL": "Texture",
+      "TYPE": "image"
+    },
+    {
+      "NAME": "texMix",
+      "LABEL": "Texture Mix",
+      "TYPE": "float",
+      "DEFAULT": 0,
+      "MIN": 0,
+      "MAX": 1
+    },
+    {
+      "NAME": "ballCount",
+      "LABEL": "Count",
+      "TYPE": "float",
+      "DEFAULT": 25,
+      "MIN": 5,
+      "MAX": 50,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "ballSize",
+      "LABEL": "Size",
+      "TYPE": "float",
+      "DEFAULT": 0.35,
+      "MIN": 0.05,
+      "MAX": 1,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "sizeVariance",
+      "LABEL": "Size Variance",
+      "TYPE": "float",
+      "DEFAULT": 0.6,
+      "MIN": 0,
+      "MAX": 1,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "movementMode",
+      "LABEL": "Movement",
+      "TYPE": "long",
+      "DEFAULT": 0,
+      "VALUES": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "LABELS": [
+        "Orbit",
+        "Heart Pump",
+        "Morph Center",
+        "Dance Around",
+        "Swarm"
+      ],
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "rotSpeed",
+      "LABEL": "Orbit Speed",
+      "TYPE": "float",
+      "DEFAULT": 0.3,
+      "MIN": 0,
+      "MAX": 2,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "accentColor",
+      "LABEL": "Color",
+      "TYPE": "color",
+      "DEFAULT": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "hueShift",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "LABEL": "Hue Shift",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorBoost",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "LABEL": "Color Boost",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "bgColor",
+      "LABEL": "Background",
+      "TYPE": "color",
+      "DEFAULT": [
+        0.02,
+        0.02,
+        0.04,
+        1
+      ],
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "transparentBg",
+      "LABEL": "Transparent",
+      "TYPE": "bool",
+      "DEFAULT": 1,
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "audioDrive",
+      "LABEL": "Audio Drive",
+      "TYPE": "float",
+      "DEFAULT": 1.8,
+      "MIN": 0,
+      "MAX": 5,
+      "GROUP": "Audio Reactivity"
+    }
   ],
   "PASSES": [
-    { "TARGET": "scene", "PERSISTENT": true },
-    { "TARGET": "blurH", "PERSISTENT": true, "WIDTH": "$WIDTH/3", "HEIGHT": "$HEIGHT/3" },
-    { "TARGET": "blurV", "PERSISTENT": true, "WIDTH": "$WIDTH/3", "HEIGHT": "$HEIGHT/3" },
+    {
+      "TARGET": "scene",
+      "PERSISTENT": true
+    },
+    {
+      "TARGET": "blurH",
+      "PERSISTENT": true,
+      "WIDTH": "$WIDTH/3",
+      "HEIGHT": "$HEIGHT/3"
+    },
+    {
+      "TARGET": "blurV",
+      "PERSISTENT": true,
+      "WIDTH": "$WIDTH/3",
+      "HEIGHT": "$HEIGHT/3"
+    },
     {}
   ]
 }*/
@@ -48,16 +235,57 @@ vec2 mapScene(vec3 p, float count) {
         float r = 2.0 + hash1(i * 3.91) * 4.0;
         vec3 center = normalize(h) * r;
 
-        // Gentle orbit rotation
+        // ── Movement modes ────────────────────────────────────────────
         float orbitAngle = TIME * rotSpeed * (0.5 + hash1(i * 5.17) * 0.5);
         float sa = sin(orbitAngle), ca = cos(orbitAngle);
-        center.xz = mat2(ca, -sa, sa, ca) * center.xz;
+
+        if (movementMode < 0.5) {
+            // 0: ORBIT — original behavior
+            center.xz = mat2(ca, -sa, sa, ca) * center.xz;
+        } else if (movementMode < 1.5) {
+            // 1: HEART PUMP — radius pulses with bass like a heartbeat
+            float beat = pow(audioBass, 0.6) * audioDrive;
+            float bpm  = 0.5 + 0.5 * sin(TIME * 4.0 + hash1(i * 5.17) * 6.28);
+            float pump = 1.0 + (beat * 0.30 + bpm * 0.10) * (0.5 + hash1(i * 7.7));
+            center *= pump;
+            // Slow rotation around y
+            center.xz = mat2(ca * 0.5, -sa * 0.5, sa * 0.5, ca * 0.5) * center.xz;
+        } else if (movementMode < 2.5) {
+            // 2: MORPH CENTER — balls migrate slowly toward origin then back
+            float morph = 0.5 + 0.5 * sin(TIME * rotSpeed * 0.7 + hash1(i * 3.1) * 6.28);
+            center = mix(center, vec3(0.0), morph * 0.7);
+            center.xz = mat2(ca, -sa, sa, ca) * center.xz;
+        } else if (movementMode < 3.5) {
+            // 3: DANCE AROUND — Lissajous in three planes per ball
+            float a1 = TIME * rotSpeed * (0.6 + hash1(i * 7.13));
+            float a2 = TIME * rotSpeed * (0.4 + hash1(i * 11.7));
+            float a3 = TIME * rotSpeed * (0.5 + hash1(i * 13.3));
+            center += vec3(sin(a1) * 1.0, sin(a2) * 0.6, sin(a3) * 0.8) * 0.5;
+            center.xz = mat2(ca, -sa, sa, ca) * center.xz;
+        } else {
+            // 4: SWARM — all balls drift toward a moving target
+            vec3 swarmTarget = vec3(sin(TIME * 0.3) * 2.5,
+                                    cos(TIME * 0.4) * 1.5,
+                                    sin(TIME * 0.5) * 2.5);
+            center = mix(center, swarmTarget + (h * 1.2), 0.4);
+            center.xz = mat2(ca, -sa, sa, ca) * center.xz;
+        }
 
         // Audio pulse: expand radius on beat
-        float pulse = 1.0 + audioBass * audioDrive * 0.3 * hash1(i * 11.3);
+        float pulse = 1.0 + audioBass * audioDrive * 0.55 * hash1(i * 11.3);
 
-        float sz = ballSize * (0.5 + hash1(i * 2.37) * 0.7) * pulse;
+        // Wider size variance per user feedback
+        float szJit = mix(1.0, 0.20 + hash1(i * 2.37) * 1.6, sizeVariance);
+        float sz = ballSize * szJit * pulse;
         float d = length(p - center) - sz;
+
+        // Optional surface noise — bumps the SDF so balls can read as
+        // textured rocks, gnarled fruit, etc.
+        if (noiseTexture > 0.0) {
+            float bump = sin(p.x * 12.0 + i) * sin(p.y * 11.0 + i * 1.7) * sin(p.z * 13.0 + i * 2.3);
+            d -= bump * noiseTexture * sz * 0.05;
+        }
+
         if (d < res.x) {
             res = vec2(d, i);
         }
@@ -127,8 +355,12 @@ vec3 shadeSphere(vec3 p, vec3 n, vec3 rd, float id) {
     float fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
 
     vec3 col = baseCol * diff * (1.0 - metallic * 0.5);
-    col += (baseCol * metallic + vec3(1.0) * (1.0 - metallic)) * (spec * 0.8 + spec2 * 0.3);
-    col += fresnel * 0.3 * (baseCol * metallic + vec3(0.5));
+    // HDR PEAKS: specular highlights blow past 1.0 so bloom catches them.
+    // Tight mirror lobe → punchy linear-HDR peaks (~1.8–2.2 on bright metals).
+    vec3 specTint = baseCol * metallic + vec3(1.0) * (1.0 - metallic);
+    col += specTint * (spec * 1.8 + spec2 * 0.6);
+    // Fresnel rim — push slightly hot at grazing angles for bloom.
+    col += fresnel * 0.45 * (baseCol * metallic + vec3(0.6));
 
     // Ambient
     col += baseCol * 0.08;
@@ -187,9 +419,23 @@ vec4 passScene(vec2 uv) {
             col = mix(col, texCol, texMix);
         }
 
-        // Audio brightness boost for blooming spheres
+        // Audio brightness boost for blooming spheres.
+        // Baseline TIME pulse keeps the shader alive in silence (audio non-gating).
+        float beatAll = audioLevel * audioDrive;
         if (shouldBloom(hit.y)) {
-            col *= 1.0 + audioLevel * audioDrive * 0.5;
+            float idle = 0.5 + 0.5 * sin(TIME * 1.7 + hit.y * 1.3);
+            float beat = beatAll;
+            // HDR core boost: hot blooming spheres punch into linear HDR (~1.4–2.2x).
+            col *= 1.0 + beat * 1.6 + idle * 0.25;
+            // Audio/idle flash: sharp linear-HDR spike on transients pushes bloom hard.
+            // Tinted by the sphere's own color so flashes feel considered, not white.
+            vec3 hotTint = normalize(col + vec3(1e-4)) * 1.4 + vec3(0.2);
+            col += hotTint * (beat * 0.9 + idle * 0.18);
+        } else {
+            // Non-bloom spheres still get a gentle audio-driven brightness
+            // ripple so the reactivity reads across the whole scene, not
+            // just the ~40% of spheres flagged for bloom.
+            col *= 1.0 + beatAll * 0.35;
         }
 
         // Encode bloom flag in alpha: 1.0 = bloom, 0.5 = no bloom
@@ -276,6 +522,20 @@ vec4 passFinal(vec2 uv) {
         alpha = clamp(max(sceneCol.a, lum * 2.0), 0.0, 1.0);
         if (sceneCol.a < 0.01 && length(bloomCol) < 0.01) alpha = 0.0;
     }
+
+    // ---- universal color block (defaults = no-op) ----
+    vec3 uc = col;
+    float ucL = dot(uc, vec3(0.299, 0.587, 0.114));
+    uc = mix(vec3(ucL), uc, colorBoost);                     // saturation
+    if (hueShift > 0.0005) {                                  // cheap hue rotate (YIQ)
+        float hA = hueShift * 6.2831853;
+        float hC = cos(hA), hS = sin(hA);
+        mat3 hM = mat3(0.299,0.587,0.114, 0.299,0.587,0.114, 0.299,0.587,0.114)
+                + hC * mat3(0.701,-0.587,-0.114, -0.299,0.413,-0.114, -0.300,-0.588,0.886)
+                + hS * mat3(0.168,0.330,-0.497, -0.328,0.035,0.292, 1.250,-1.050,-0.203);
+        uc = clamp(hM * uc, 0.0, 1.0);
+    }
+    col = uc;
 
     return vec4(col, alpha);
 }

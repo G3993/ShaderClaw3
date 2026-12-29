@@ -1,57 +1,115 @@
 /*{
-  "CATEGORIES": ["Generator", "Text"],
+  "CATEGORIES": [
+    "Generator",
+    "Text"
+  ],
   "DESCRIPTION": "Screen-filling rows of text with cascading horizontal wave offsets",
   "INPUTS": [
-    { "NAME": "msg", "TYPE": "text", "DEFAULT": "ETHEREA", "MAX_LENGTH": 12 },
-    { "NAME": "speed", "TYPE": "float", "MIN": 0.1, "MAX": 3.0, "DEFAULT": 0.5 },
-    { "NAME": "rowCount", "TYPE": "float", "MIN": 5.0, "MAX": 30.0, "DEFAULT": 14.0 },
-    { "NAME": "waveAmount", "TYPE": "float", "MIN": 0.0, "MAX": 1.0, "DEFAULT": 0.4 },
-    { "NAME": "textColor", "TYPE": "color", "DEFAULT": [1.0, 1.0, 1.0, 1.0] },
-    { "NAME": "bgColor", "TYPE": "color", "DEFAULT": [0.0, 0.0, 0.0, 1.0] },
-    { "NAME": "textScale", "TYPE": "float", "MIN": 0.3, "MAX": 2.0, "DEFAULT": 1.0 },
-    { "NAME": "transparentBg", "TYPE": "bool", "DEFAULT": false }
+    {
+      "NAME": "rowCount",
+      "LABEL": "Row Count",
+      "TYPE": "float",
+      "MIN": 5,
+      "MAX": 30,
+      "DEFAULT": 14,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "speed",
+      "LABEL": "Speed",
+      "TYPE": "float",
+      "MIN": 0.1,
+      "MAX": 3,
+      "DEFAULT": 0.5,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "waveAmount",
+      "LABEL": "Wave Amount",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0.4,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "textColor",
+      "LABEL": "Text Color",
+      "TYPE": "color",
+      "DEFAULT": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "hueShift",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "LABEL": "Hue Shift",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorBoost",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "LABEL": "Color Boost",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "msg",
+      "LABEL": "Message",
+      "TYPE": "text",
+      "DEFAULT": "AVA",
+      "MAX_LENGTH": 12,
+      "GROUP": "Text"
+    },
+    {
+      "NAME": "textScale",
+      "LABEL": "Text Scale",
+      "TYPE": "float",
+      "MIN": 0.3,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "GROUP": "Text"
+    },
+    {
+      "NAME": "bgColor",
+      "LABEL": "Background Color",
+      "TYPE": "color",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "transparentBg",
+      "LABEL": "Transparent Background",
+      "TYPE": "bool",
+      "DEFAULT": true,
+      "GROUP": "Background"
+    }
   ]
 }*/
 
 // ── Font engine ──────────────────────────────────────────────────────
-
-vec2 charData(int ch) {
-    if (ch == 0)  return vec2(1033777.0, 14897.0);
-    if (ch == 1)  return vec2(1001022.0, 31281.0);
-    if (ch == 2)  return vec2(541230.0, 14896.0);
-    if (ch == 3)  return vec2(575068.0, 29265.0);
-    if (ch == 4)  return vec2(999967.0, 32272.0);
-    if (ch == 5)  return vec2(999952.0, 32272.0);
-    if (ch == 6)  return vec2(771630.0, 14896.0);
-    if (ch == 7)  return vec2(1033777.0, 17969.0);
-    if (ch == 8)  return vec2(135310.0, 14468.0);
-    if (ch == 9)  return vec2(68172.0, 7234.0);
-    if (ch == 10) return vec2(807505.0, 18004.0);
-    if (ch == 11) return vec2(541215.0, 16912.0);
-    if (ch == 12) return vec2(706097.0, 18293.0);
-    if (ch == 13) return vec2(640561.0, 18229.0);
-    if (ch == 14) return vec2(575022.0, 14897.0);
-    if (ch == 15) return vec2(999952.0, 31281.0);
-    if (ch == 16) return vec2(579149.0, 14897.0);
-    if (ch == 17) return vec2(1004113.0, 31281.0);
-    if (ch == 18) return vec2(460334.0, 14896.0);
-    if (ch == 19) return vec2(135300.0, 31876.0);
-    if (ch == 20) return vec2(575022.0, 17969.0);
-    if (ch == 21) return vec2(567620.0, 17969.0);
-    if (ch == 22) return vec2(710513.0, 17969.0);
-    if (ch == 23) return vec2(141873.0, 17962.0);
-    if (ch == 24) return vec2(135300.0, 17962.0);
-    if (ch == 25) return vec2(139807.0, 31778.0);
-    return vec2(0.0, 0.0);
-}
+// Atlas-based (replaces legacy hardcoded 5x7 packed-bit charData() bitmap
+// with a sample from the shared, high-resolution fontAtlasTex).
 
 float charPixel(int ch, float col, float row) {
-    vec2 data = charData(ch);
-    float rowIdx = floor(row);
-    float rowVal;
-    if (rowIdx < 4.0) { rowVal = mod(floor(data.x / pow(32.0, rowIdx)), 32.0); }
-    else { rowVal = mod(floor(data.y / pow(32.0, rowIdx - 4.0)), 32.0); }
-    return mod(floor(rowVal / pow(2.0, 4.0 - floor(col))), 2.0);
+    if (ch < 0 || ch > 36) return 0.0;
+    vec2 uv = vec2(col / 5.0, row / 7.0);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    return smoothstep(0.1, 0.55, texture2D(fontAtlasTex, vec2((float(ch) + uv.x) / 37.0, uv.y)).r);
 }
 
 int getChar(int slot) {
@@ -67,15 +125,34 @@ int charCount() { int n = int(msg_len); return n > 0 ? n : 1; }
 
 // ── Main ─────────────────────────────────────────────────────────────
 
+// Cheap hash + value noise for a secondary detail layer (density fill).
+float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float valueNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 void main() {
     vec2 uv = gl_FragCoord.xy / RENDERSIZE.xy;
     float aspect = RENDERSIZE.x / RENDERSIZE.y;
 
+    // Soft-knee audio conditioning (playbook standard snippet).
+    float bassP = pow(clamp(smoothstep(0.05, 0.85, audioBass), 0.0, 1.0), 1.6);
+    float highP = pow(clamp(smoothstep(0.10, 0.90, audioHigh), 0.0, 1.0), 1.2);
+    float drive = 0.25 + 0.75 * clamp(smoothstep(0.05, 0.9, audioEnergy), 0.0, 1.0);
+
+    // Time-warp clock: scene lives in silence, leans into the music when present.
+    float musicTime = TIME * (0.5 + 1.2 * drive * 0.6);
+
     int numChars = charCount();
     float rows = floor(rowCount);
 
-    // Warp Y coordinate with a sine wave to create bunching/spreading
-    float warpedY = uv.y + sin(uv.y * 6.2832 * 1.5 + TIME * speed * 1.5) * waveAmount * 0.06;
+    // Warp Y coordinate with a sine wave to create bunching/spreading.
+    // Bass adds a gentle extra bunch/spread breathing on top of the base wave.
+    float warpedY = uv.y + sin(uv.y * 6.2832 * 1.5 + musicTime * speed * 1.5) * waveAmount * (0.06 + 0.02 * bassP);
 
     // Row height in UV space
     float rowH = 1.0 / rows;
@@ -95,12 +172,12 @@ void main() {
     // Total width of one copy of the message (in UV x-space)
     float wordW = float(numChars) * (charW + gapW);
 
-    // Cascading wave offset per row
-    float wavePhase = rowIdx * 0.6 + TIME * speed * 2.0;
+    // Cascading wave offset per row (audio time-warp clock drives pace)
+    float wavePhase = rowIdx * 0.6 + musicTime * speed * 2.0;
     float xOffset = sin(wavePhase) * waveAmount * wordW * 1.5;
 
     // Slow base scroll
-    xOffset += TIME * speed * 0.08;
+    xOffset += musicTime * speed * 0.08;
 
     // X position with offset applied
     float px = uv.x + xOffset;
@@ -160,13 +237,48 @@ void main() {
         bg = bgColor.rgb;
     }
 
+    // Secondary detail layer: a faint drifting grain fills the negative
+    // space so the field isn't a flat, empty background between glyphs.
+    // Highs sparsen/brighten it into occasional sparkle; kept subtle so it
+    // never competes with the text itself.
+    vec2 grainUv = uv * vec2(48.0, 18.0) + vec2(musicTime * 0.15, rowIdx * 3.7);
+    float grain = valueNoise(grainUv) * 0.5 + valueNoise(grainUv * 2.13 + 11.0) * 0.5;
+    float sparkle = step(0.965, grain + highP * 0.06) * highP;
+    float fill = grain * 0.10 + sparkle * 0.5;
+
     vec3 finalCol = mix(bg, fg, textHit);
-    float alpha = 1.0;
+    finalCol = mix(finalCol, fg, fill * (1.0 - textHit));
+    float alpha = max(textHit, fill * 0.6 * (1.0 - textHit));
+
+    // Beat pulse: glyphs briefly brighten/flash on strong hits, easing back.
+    float kick = audioBeatPulse * audioBeatPulse;
+    finalCol += fg * kick * 0.35 * textHit;
 
     if (transparentBg) {
-        alpha = textHit;
-        finalCol = textColor.rgb;
+        alpha = max(textHit, fill * 0.5 * (1.0 - textHit));
     }
+
+    // Surprise: every ~17s the cascade momentarily reverses — letters
+    // climb upward for ~0.4s. Gravity blink.
+    {
+        float _ph = fract(TIME / 17.0);
+        float _f  = smoothstep(0.0, 0.03, _ph) * smoothstep(0.15, 0.08, _ph);
+        finalCol = mix(finalCol, finalCol.gbr * 1.15, _f * 0.55);
+    }
+
+    // ---- universal color block (defaults = no-op) ----
+    vec3 uc = finalCol;
+    float ucL = dot(uc, vec3(0.299, 0.587, 0.114));
+    uc = mix(vec3(ucL), uc, colorBoost);                     // saturation
+    if (hueShift > 0.0005) {                                  // cheap hue rotate (YIQ)
+        float hA = hueShift * 6.2831853;
+        float hC = cos(hA), hS = sin(hA);
+        mat3 hM = mat3(0.299,0.587,0.114, 0.299,0.587,0.114, 0.299,0.587,0.114)
+                + hC * mat3(0.701,-0.587,-0.114, -0.299,0.413,-0.114, -0.300,-0.588,0.886)
+                + hS * mat3(0.168,0.330,-0.497, -0.328,0.035,0.292, 1.250,-1.050,-0.203);
+        uc = clamp(hM * uc, 0.0, 1.0);
+    }
+    finalCol = uc;
 
     gl_FragColor = vec4(finalCol, alpha);
 }

@@ -268,8 +268,61 @@ function isfInputToUniform(input) {
   return `// unknown type: ${t} ${input.NAME}`;
 }
 
+// ISF "IMPORTED" images ship next to the shader file (e.g. a baked SDF atlas).
+// They become hidden image inputs, auto-bound by importedTexture() below.
+function addImportedInputs(parsed) {
+  const imp = parsed && parsed.meta && parsed.meta.IMPORTED;
+  if (!imp) return;
+  if (!parsed.inputs) parsed.inputs = [];
+  const entries = Array.isArray(imp)
+    ? imp.map(e => [e.NAME, e.PATH])
+    : Object.keys(imp).map(k => [k, imp[k] && imp[k].PATH]);
+  for (const [name, path] of entries) {
+    if (!name || !path) continue;
+    if (parsed.inputs.some(i => i.NAME === name)) continue;
+    parsed.inputs.push({ NAME: name, TYPE: 'image', LABEL: name, _imported: path, _synthetic: true });
+  }
+}
+
+// One GL texture per imported file. Uploaded raw (no flip, no premultiply,
+// no colour conversion) so data textures survive intact; shaders that care
+// about orientation detect it themselves.
+const _importedTexCache = {};
+function importedTexture(gl, path) {
+  const key = path;
+  if (_importedTexCache[key]) return _importedTexCache[key];
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  const entry = { glTexture: tex, isVideo: false, element: null, flipH: false, flipV: false, _imported: true };
+  const img = new Image();
+  img.onload = () => {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    const prevFlip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
+    const prevPre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+    const prevConv = gl.getParameter(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, prevFlip);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, prevConv);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    entry.element = img;
+  };
+  img.onerror = () => console.warn('[ShaderClaw] IMPORTED image failed to load:', path);
+  img.src = /^(https?:|data:|\/)/.test(path) ? path : 'shaders/' + path;
+  _importedTexCache[key] = entry;
+  return entry;
+}
+
 function buildFragmentShader(source) {
   const parsed = parseISF(source);
+  addImportedInputs(parsed);
 
   // Inject universal video input for shaders that don't already have image inputs
   // Skip for multi-pass shaders — video injection corrupts simulation buffers
@@ -293,19 +346,74 @@ function buildFragmentShader(source) {
 
   // Conditionally declare ALL uniforms — only if the shader body references them
   // This minimizes uniform count for mobile GPUs
-  const cond = (decl, name) => glslBody.includes(name) ? decl : '';
+  // Helper functions imply their dependency uniforms; inputs already declare
+  // their own uniform, so bus names that collide with an INPUT are skipped.
+  let _implied = '';
+  if (/\baudioSpectrum\s*\(/.test(glslBody)) _implied += ' audioFFT';
+  if (/\baudioKick\s*\(/.test(glslBody)) _implied += ' audioBeatPulse';
+  if (/\baudioHit\s*\(/.test(glslBody)) _implied += ' audioOnset';
+  if (/\baudioBreath\s*\(/.test(glslBody)) _implied += ' audioLevel';
+  if (/\baudioPalette\s*\(/.test(glslBody)) _implied += ' audioPalShadow audioPalMid audioPalHigh audioPalAccent audioBeat';
+  const _refText = glslBody + _implied;
+  const _inputNames = new Set((parsed.inputs || []).map((i) => i.NAME));
+  const cond = (decl, name) => (_refText.includes(name) && !_inputNames.has(name)) ? decl : '';
+
+  // GLSL ES 1.0 needs an explicit extension for fwidth/dFdx/dFdy
+  const usesDerivatives = /\b(fwidth|dFdx|dFdy)\s*\(/.test(glslBody);
+  // Shaders written against desktop GLSL 330 (native Easel) call texture();
+  // map the 2-arg form onto texture2D for WebGL1.
+  const usesGL3Texture = /\btexture\s*\(/.test(glslBody);
+
+  // Audio Feature Bus — parity with native Easel (ShaderSource.cpp).
+  // Declared conditionally so mobile uniform counts stay minimal.
+  const AUDIO_BUS_FLOATS = [
+    'audioSub', 'audioLowMid', 'audioHighMid', 'audioTreble', 'audioPunch',
+    'audioBeat', 'audioBeatPhase', 'audioBeatPulse', 'audioBarPhase', 'audioBPM', 'audioTempo01',
+    'audioBrightness', 'audioSpread', 'audioRolloff', 'audioFlatness', 'audioTexture',
+    'audioFlux', 'audioOnset', 'audioOnsetRate', 'audioTilt', 'audioZCR',
+    'audioValence', 'audioArousal', 'audioTension', 'audioWarmth', 'audioSoftness', 'audioRoughness', 'audioCharm',
+    'audioEnergy', 'audioEnergyVel', 'audioEnergyAcc', 'audioBuildup', 'audioBuildupRate', 'audioDrop',
+    'audioNovelty', 'audioSectionPhase', 'audioSectionAge', 'audioLayers', 'audioDensity',
+    'audioPalTemp', 'audioPalSat', 'audioDominantPitch', 'audioMajorMinor', 'audioHCDF',
+    'audioBassHit', 'audioMidHit', 'audioHighHit', 'audioBassTime', 'audioMidTime', 'audioHighTime',
+    // EaselAudio schema v1.0 additions (spec/easel_audio_bus.json) — additive.
+    // NOTE: float `audioPresence` (mix presence) is intentionally absent: the
+    // long-standing GLSL contract already declares vec4 audioPresence below.
+    'audioBassPresence', 'audioMidPresence', 'audioHighPresence', 'audioTime',
+    'audioBPMConfidence', 'audioPhase2', 'audioPhase4', 'audioPhase8', 'audioPhase16',
+    'audioOnBeat', 'audioToggleOnBeat',
+    'stemBass', 'stemDrums', 'stemMelody', 'stemAir', 'stemVocal',
+    'stemBassHit', 'stemDrumsHit', 'stemMelodyHit', 'stemAirHit', 'stemVocalHit',
+    'stemBassPresence', 'stemDrumsPresence', 'stemMelodyPresence', 'stemAirPresence', 'stemVocalPresence',
+  ];
+  const AUDIO_BUS_VECS = [
+    ['vec2', 'audioMood'], ['vec4', 'audioPresence'], ['vec2', 'audioFlow'],
+    ['vec3', 'audioPalShadow'], ['vec3', 'audioPalMid'], ['vec3', 'audioPalHigh'], ['vec3', 'audioPalAccent'],
+  ];
+
+  // Audio helper functions (native parity) — injected only when referenced
+  const audioHelperFns = [];
+  if (/\baudioSpectrum\s*\(/.test(glslBody)) audioHelperFns.push('float audioSpectrum(float f){ return texture2D(audioFFT, vec2(clamp(f,0.0,1.0),0.5)).r; }');
+  if (/\baudioKick\s*\(/.test(glslBody)) audioHelperFns.push('float audioKick(){ return audioBeatPulse; }');
+  if (/\baudioHit\s*\(/.test(glslBody)) audioHelperFns.push('float audioHit(){ return audioOnset; }');
+  if (/\baudioBreath\s*\(/.test(glslBody)) audioHelperFns.push('float audioBreath(){ return pow(max(audioLevel,0.0),0.6); }');
+  if (/\baudioAlive\s*\(/.test(glslBody)) audioHelperFns.push('float audioAlive(float rest,float drive,float amount){ return rest+drive*amount; }');
+  if (/\baudioPalette\s*\(/.test(glslBody)) audioHelperFns.push('vec3 audioPalette(float t){ t=clamp(t,0.0,1.0); vec3 c=(t<0.5)?mix(audioPalShadow,audioPalMid,t*2.0):mix(audioPalMid,audioPalHigh,t*2.0-1.0); return mix(c,audioPalAccent,audioBeat*smoothstep(0.6,1.0,t)*0.6); }');
 
   const headerParts = [
+    usesDerivatives ? '#extension GL_OES_standard_derivatives : enable' : '',
     'precision mediump float;',
     'precision mediump int;',
+    usesGL3Texture ? '#define texture(s, c) texture2D(s, c)' : '',
+    glslBody.includes('IMG_SIZE(') ? '#define IMG_SIZE(img) RENDERSIZE' : '',
     'uniform float TIME;',
     'uniform float TIMEDELTA;',
     'uniform vec2 RENDERSIZE;',
     cond('uniform int PASSINDEX;', 'PASSINDEX'),
     cond('uniform int FRAMEINDEX;', 'FRAMEINDEX'),
     'varying vec2 isf_FragNormCoord;',
-    '#define IMG_NORM_PIXEL(img, coord) texture2D(img, coord)',
-    '#define IMG_PIXEL(img, coord) texture2D(img, coord / RENDERSIZE)',
+    '#define IMG_NORM_PIXEL(img, coord) texture2D(img, (coord))',
+    '#define IMG_PIXEL(img, coord) texture2D(img, (coord) / RENDERSIZE)',
     '#define IMG_THIS_PIXEL(img) texture2D(img, isf_FragNormCoord)',
     '#define IMG_THIS_NORM_PIXEL(img) texture2D(img, isf_FragNormCoord)',
     // Mouse — always available (cheap uniforms, prevents undeclared errors)
@@ -321,6 +429,11 @@ function buildFragmentShader(source) {
     cond('uniform float audioBass;', 'audioBass'),
     cond('uniform float audioMid;', 'audioMid'),
     cond('uniform float audioHigh;', 'audioHigh'),
+    // Audio Feature Bus (native Easel parity) — see AudioFeatures in easel/src
+    ...AUDIO_BUS_FLOATS.map((n) => cond(`uniform float ${n};`, n)),
+    ...AUDIO_BUS_VECS.map(([t, n]) => cond(`uniform ${t} ${n};`, n)),
+    // Voice / cue message age (native parity; -1 = static, >=0 = live utterance)
+    cond('uniform float msgAge;', 'msgAge'),
     // Font textures
     cond('uniform sampler2D varFontTex;', 'varFontTex'),
     cond('uniform sampler2D fontAtlasTex;', 'fontAtlasTex'),
@@ -335,9 +448,12 @@ function buildFragmentShader(source) {
     cond('uniform float mpHandCount;', 'mpHandCount'),
     cond('uniform vec3 mpHandPos;', 'mpHandPos'),
     cond('uniform vec3 mpHandPos2;', 'mpHandPos2'),
+    cond('uniform float mpPoseActive;', 'mpPoseActive'),
     // Layer compositing
     'uniform float _transparentBg;',
     ...uniformLines,
+    // Audio helper functions (native parity) — after uniforms so deps resolve
+    ...audioHelperFns,
     ''
   ].filter(Boolean);
 
@@ -380,6 +496,11 @@ function buildFragmentShader(source) {
       wrapper += '    }\n';
     }
     if (!shaderHandlesTransparency) {
+      // Multipass: only touch the FINAL image. Intermediate TARGET passes hold
+      // data (fields, velocities, sim state); brightening them by the spotlight
+      // corrupted that data and compounded every frame in persistent buffers.
+      const _finalOnly = hasMultiPass && /\bPASSINDEX\b/.test(parsed.glsl);
+      if (_finalOnly) wrapper += '    if (PASSINDEX == ' + (parsed.meta.PASSES.length - 1) + ') {\n';
       wrapper += '    // Global mouse spotlight\n';
       wrapper += '    vec2 _muv = gl_FragCoord.xy / RENDERSIZE.xy;\n';
       wrapper += '    vec2 _md = _muv - mousePos;\n';
@@ -391,6 +512,7 @@ function buildFragmentShader(source) {
       wrapper += '        float _lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));\n';
       wrapper += '        gl_FragColor.a = smoothstep(0.02, 0.15, _lum);\n';
       wrapper += '    }\n';
+      if (_finalOnly) wrapper += '    }\n';
     }
     wrapper += '}\n';
     body += wrapper;

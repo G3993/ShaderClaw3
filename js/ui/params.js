@@ -2,6 +2,25 @@
 // ShaderClaw — Parameter Controls (ISF INPUTS → UI)
 // ============================================================
 
+// Insert spaces at camelCase/snake_case/kebab-case word boundaries so a raw
+// ISF NAME (no "LABEL" in the shader JSON) reads as words — e.g. "danceSpeed"
+// -> "dance Speed" -> displayed as "Dance Speed" — instead of the raw
+// unspaced camelCase the label used to fall back to.
+function humanizeParamName(name) {
+  const spaced = String(name)
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .trim();
+  return spaced.replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1));
+}
+
+// Single source of truth for a param's display label: prefer the ISF JSON
+// LABEL (already human-written) and fall back to a humanized NAME rather
+// than the raw camelCase NAME.
+function paramDisplayLabel(inp) {
+  return inp.LABEL || humanizeParamName(inp.NAME);
+}
+
 // Detect which inputs are driven by audio/mouse/hand in shader source
 function detectReactivity(shaderSource, inputs) {
   if (!shaderSource || !inputs) return {};
@@ -107,7 +126,10 @@ function markReactiveParams(container, shaderSource, inputs, layerId) {
   const hasNativeMouse = /\b(mousePos|mouseDelta)\b/.test(body);
   const isTextShader = /\bfontAtlasTex\b/.test(body) || layerId === 'text';
 
-  if (!hasNativeMouse && !isTextShader) {
+  // The main shader layer no longer gets this default: it pinned the first control at its
+  // minimum, so shaders didn't open the way they were designed. Touch and mouse are
+  // auto-mapped to each shader's controls instead (see "Touch auto-map" in app.js).
+  if (!hasNativeMouse && !isTextShader && layerId !== 'shader') {
     const candidates = inputs.filter(i => i.TYPE === 'float' && !skipNames.has(i.NAME));
     // Prefer params the shader already uses reactively
     const reactiveFirst = candidates.sort((a, b) => {
@@ -143,22 +165,43 @@ function generateControls(inputs, container, onChange) {
     if (isTextLayer && inp.NAME === 'textColor') hiddenDefaults.textColor = inp.DEFAULT || [1, 1, 1, 1];
   });
   // Now filter out the hidden params from UI rendering
-  inputs = inputs.filter(inp => inp.NAME !== 'bgColor' && inp.NAME !== 'transparentBg');
+  inputs = inputs.filter(inp => inp.NAME !== 'bgColor' && inp.NAME !== 'transparentBg' && !inp._imported);
   if (isTextLayer) {
     inputs = inputs.filter(inp => inp.NAME !== 'textColor');
   }
 
+  // "Audio Reactivity" group renders first, ahead of every other group —
+  // mirrors Easel, where these knobs sit directly under the master audio
+  // controls. Stable partition: relative order within each half is kept.
+  const audioFirst = inputs.filter(inp => inp.GROUP === 'Audio Reactivity');
+  const restInputs = inputs.filter(inp => inp.GROUP !== 'Audio Reactivity');
+  inputs = [...audioFirst, ...restInputs];
+
   const values = { ...hiddenDefaults };
   let imageInputIdx = 0;
+  let lastGroup = null;
 
   inputs.forEach(inp => {
+    // Subtle cluster label for a run of params sharing the same ISF "GROUP"
+    // — not a collapsible section, just a small dim header. Params without
+    // a GROUP never trigger this, so ungrouped shaders render exactly as
+    // before this feature existed.
+    if (inp.GROUP && inp.GROUP !== lastGroup) {
+      const groupHeader = document.createElement('div');
+      groupHeader.className = 'param-group-header';
+      groupHeader.textContent = inp.GROUP;
+      container.appendChild(groupHeader);
+      lastGroup = inp.GROUP;
+    }
+
     const row = document.createElement('div');
     row.className = 'control-row';
     row.dataset.name = inp.NAME;
 
     const label = document.createElement('label');
-    label.textContent = inp.LABEL || inp.NAME;
-    label.title = inp.LABEL || inp.NAME; // tooltip shows full name on hover
+    const dispLabel = paramDisplayLabel(inp);
+    label.textContent = dispLabel;
+    label.title = dispLabel; // tooltip shows full name on hover
     row.appendChild(label);
 
     if (inp.TYPE === 'float') {
@@ -190,7 +233,7 @@ function generateControls(inputs, container, onChange) {
       addBtn.className = 'bind-add-btn';
       addBtn.dataset.paramName = inp.NAME;
       addBtn.title = 'Link to signal';
-      addBtn.textContent = '\u26A1';
+      addBtn.textContent = '\u26A1\uFE0E'; // text presentation \u2014 monochrome, not emoji
       addBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         window.openMpPicker(addBtn, inp.NAME, container);

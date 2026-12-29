@@ -1,37 +1,248 @@
 /*{
   "DESCRIPTION": "UV-advection fluid sim — warp any image/video with fluid dynamics, image stays crisp and returns when fluid settles",
   "CREDIT": "Based on Paketa12/Bruno Imbrizi UV-advection technique, ported to ISF by ShaderClaw",
-  "CATEGORIES": ["VFX", "Simulation"],
+  "CATEGORIES": [
+    "VFX",
+    "Simulation"
+  ],
   "INPUTS": [
-    { "NAME": "inputTex", "LABEL": "Image/Video", "TYPE": "image" },
-    { "NAME": "fluidSpeed", "LABEL": "Fluid Speed", "TYPE": "float", "DEFAULT": 5.0, "MIN": 0.5, "MAX": 20.0 },
-    { "NAME": "advectSpeed", "LABEL": "Advect Speed", "TYPE": "float", "DEFAULT": 1.0, "MIN": 0.1, "MAX": 5.0 },
-    { "NAME": "returnRate", "LABEL": "Return Rate", "TYPE": "float", "DEFAULT": 0.005, "MIN": 0.0, "MAX": 0.05 },
-    { "NAME": "vorticity", "LABEL": "Vorticity", "TYPE": "float", "DEFAULT": 1.0, "MIN": 0.0, "MAX": 5.0 },
-    { "NAME": "viscosity", "LABEL": "Viscosity", "TYPE": "float", "DEFAULT": 0.0, "MIN": 0.0, "MAX": 1.0 },
-    { "NAME": "splatForce", "LABEL": "Splat Force", "TYPE": "float", "DEFAULT": 1.0, "MIN": 0.1, "MAX": 10.0 },
-    { "NAME": "splatRadius", "LABEL": "Splat Radius", "TYPE": "float", "DEFAULT": 0.05, "MIN": 0.01, "MAX": 0.2 },
-    { "NAME": "bumpHeight", "LABEL": "Surface Depth", "TYPE": "float", "DEFAULT": 80.0, "MIN": 0.0, "MAX": 300.0 },
-    { "NAME": "specAmount", "LABEL": "Specular", "TYPE": "float", "DEFAULT": 1.5, "MIN": 0.0, "MAX": 5.0 },
-    { "NAME": "specPow", "LABEL": "Spec Power", "TYPE": "float", "DEFAULT": 36.0, "MIN": 4.0, "MAX": 128.0 },
-    { "NAME": "showUV", "LABEL": "Show UV", "TYPE": "bool", "DEFAULT": false },
-    { "NAME": "moveMode", "LABEL": "Movement", "TYPE": "long", "VALUES": [0,1,2,3,4], "LABELS": ["None","Freeform","Center","Wave","Vortex"], "DEFAULT": 0 },
-    { "NAME": "moveSpeed", "LABEL": "Move Speed", "TYPE": "float", "DEFAULT": 0.3, "MIN": 0.05, "MAX": 2.0 },
-    { "NAME": "moveSpread", "LABEL": "Move Spread", "TYPE": "float", "DEFAULT": 0.7, "MIN": 0.0, "MAX": 1.0 },
-    { "NAME": "moveIntensity", "LABEL": "Move Intensity", "TYPE": "float", "DEFAULT": 0.5, "MIN": 0.0, "MAX": 1.0 },
-    { "NAME": "transparentBg", "LABEL": "Transparent", "TYPE": "bool", "DEFAULT": false }
+    {
+      "NAME": "inputTex",
+      "LABEL": "Image/Video",
+      "TYPE": "image"
+    },
+    {
+      "NAME": "specAmount",
+      "LABEL": "Specular",
+      "TYPE": "float",
+      "DEFAULT": 1.5,
+      "MIN": 0,
+      "MAX": 5
+    },
+    {
+      "NAME": "specPow",
+      "LABEL": "Spec Power",
+      "TYPE": "float",
+      "DEFAULT": 36,
+      "MIN": 4,
+      "MAX": 128
+    },
+    {
+      "NAME": "showUV",
+      "LABEL": "Show UV",
+      "TYPE": "bool",
+      "DEFAULT": false
+    },
+    {
+      "NAME": "splatForce",
+      "LABEL": "Splat Force",
+      "TYPE": "float",
+      "DEFAULT": 1,
+      "MIN": 0.1,
+      "MAX": 10,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "splatRadius",
+      "LABEL": "Splat Radius",
+      "TYPE": "float",
+      "DEFAULT": 0.05,
+      "MIN": 0.01,
+      "MAX": 0.2,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "bumpHeight",
+      "LABEL": "Surface Depth",
+      "TYPE": "float",
+      "DEFAULT": 80,
+      "MIN": 0,
+      "MAX": 300,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "moveSpread",
+      "LABEL": "Move Spread",
+      "TYPE": "float",
+      "DEFAULT": 0.7,
+      "MIN": 0,
+      "MAX": 1,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "poseForce",
+      "LABEL": "Body Force",
+      "TYPE": "float",
+      "DEFAULT": 2,
+      "MIN": 0,
+      "MAX": 6,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "poseSpawn",
+      "LABEL": "Body Spawn",
+      "TYPE": "float",
+      "DEFAULT": 1,
+      "MIN": 0,
+      "MAX": 3,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "poseRadius",
+      "LABEL": "Body Radius",
+      "TYPE": "float",
+      "DEFAULT": 0.08,
+      "MIN": 0.02,
+      "MAX": 0.25,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "fluidSpeed",
+      "LABEL": "Fluid Speed",
+      "TYPE": "float",
+      "DEFAULT": 5,
+      "MIN": 0.5,
+      "MAX": 20,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "advectSpeed",
+      "LABEL": "Advect Speed",
+      "TYPE": "float",
+      "DEFAULT": 1,
+      "MIN": 0.1,
+      "MAX": 5,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "returnRate",
+      "LABEL": "Return Rate",
+      "TYPE": "float",
+      "DEFAULT": 0.005,
+      "MIN": 0,
+      "MAX": 0.05,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "vorticity",
+      "LABEL": "Vorticity",
+      "TYPE": "float",
+      "DEFAULT": 1,
+      "MIN": 0,
+      "MAX": 5,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "viscosity",
+      "LABEL": "Viscosity",
+      "TYPE": "float",
+      "DEFAULT": 0,
+      "MIN": 0,
+      "MAX": 1,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "moveMode",
+      "LABEL": "Movement",
+      "TYPE": "long",
+      "VALUES": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "LABELS": [
+        "None",
+        "Freeform",
+        "Center",
+        "Wave",
+        "Vortex"
+      ],
+      "DEFAULT": 0,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "moveSpeed",
+      "LABEL": "Move Speed",
+      "TYPE": "float",
+      "DEFAULT": 0.3,
+      "MIN": 0.05,
+      "MAX": 2,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "moveIntensity",
+      "LABEL": "Move Intensity",
+      "TYPE": "float",
+      "DEFAULT": 0.5,
+      "MIN": 0,
+      "MAX": 1,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "hueShift",
+      "LABEL": "Hue Shift",
+      "TYPE": "float",
+      "DEFAULT": 0,
+      "MIN": 0,
+      "MAX": 1,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorBoost",
+      "LABEL": "Color Boost",
+      "TYPE": "float",
+      "DEFAULT": 1,
+      "MIN": 0,
+      "MAX": 2,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "transparentBg",
+      "LABEL": "Transparent",
+      "TYPE": "bool",
+      "DEFAULT": true,
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "bgColor",
+      "LABEL": "Background",
+      "TYPE": "color",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "GROUP": "Background"
+    }
   ],
   "PASSES": [
-    { "TARGET": "velBuf", "PERSISTENT": true },
-    { "TARGET": "uvBuf", "PERSISTENT": true },
+    {
+      "TARGET": "velBuf",
+      "PERSISTENT": true
+    },
+    {
+      "TARGET": "uvBuf",
+      "PERSISTENT": true
+    },
+    {
+      "TARGET": "prevPoseBuf",
+      "PERSISTENT": true,
+      "WIDTH": "33",
+      "HEIGHT": "1"
+    },
     {}
   ]
 }*/
 
 // Fluid Image — UV-advection fluid simulation
-// Pass 0: Velocity field (rotational self-advection, RotNum=5)
+// Pass 0: Velocity field (rotational self-advection + mouse/movement/audio/pose splats)
 // Pass 1: UV advection buffer (stores displaced UV coordinates)
-// Pass 2: Final render (sample original image at warped UVs + surface lighting)
+// Pass 2: prevPoseBuf (33x1 snapshot of mpPoseLandmarks — written AFTER velBuf so
+//         next frame's velBuf reads last frame's pose as the "previous" sample)
+// Pass 3: Final render (sample original image at warped UVs + surface lighting)
 
 #define PI2 6.283185
 #define RotNum 5
@@ -49,6 +260,72 @@ float _ang = PI2 / float(RotNum);
 vec2 rot2(vec2 v, float a) {
     float c = cos(a), s = sin(a);
     return vec2(c * v.x - s * v.y, s * v.x + c * v.y);
+}
+
+// ---- Pose landmark sampling ----
+// mpPoseLandmarks is a 33x1 RGBA texture. Each landmark is stored as:
+//   R = x in [0..1], G = 1-y in [0..1] (already inverted in JS), B = z+0.5, A = visibility.
+// Sample at texel centers (i+0.5)/33 to avoid any LINEAR interpolation issues.
+// X is mirrored here to match the selfie-view flipped webcam, same convention as hand splats.
+vec2 poseJoint(int idx) {
+    vec4 lm = texture2D(mpPoseLandmarks, vec2((float(idx) + 0.5) / 33.0, 0.5));
+    return vec2(1.0 - lm.r, lm.g);
+}
+float poseJointVis(int idx) {
+    return texture2D(mpPoseLandmarks, vec2((float(idx) + 0.5) / 33.0, 0.5)).a;
+}
+vec2 prevPoseJoint(int idx) {
+    vec4 lm = texture2D(prevPoseBuf, vec2((float(idx) + 0.5) / 33.0, 0.5));
+    return vec2(1.0 - lm.r, lm.g);
+}
+// Pose-active probe — peek at the alpha (visibility) of a few core joints. If the
+// landmark texture is unbound or empty, all visibilities read zero and pose is "off".
+// This replaces a host-supplied mpPoseActive flag with a self-contained derivation.
+float poseActive() {
+    float v = 0.0;
+    v = max(v, poseJointVis(0));   // nose
+    v = max(v, poseJointVis(11));  // L shoulder
+    v = max(v, poseJointVis(12));  // R shoulder
+    v = max(v, poseJointVis(23));  // L hip
+    v = max(v, poseJointVis(24));  // R hip
+    return v;
+}
+
+// Apply one joint's splat to the velocity color. Force direction = joint movement since
+// last frame (fluid "follows the body"), plus a weaker radial push outward from the joint
+// center (fluid "spawns from the skeleton"). Unrolled via literal int calls to avoid
+// GLSL ES 1.00 dynamic indexing restrictions.
+void poseSplat(int idx, vec2 uv, float aspect, float r2, float cutoff2,
+               float followForce, float spawnForce, inout vec4 col) {
+    float vis = poseJointVis(idx);
+    if (vis < 0.3) return;
+
+    vec2 cur  = poseJoint(idx);
+    vec2 prev = prevPoseJoint(idx);
+
+    // Reject the first-frame case where prevPoseBuf is still zero — gives a huge bogus delta.
+    // If the prev sample reads as (1.0, 0.0) (the mirror of an unpopulated 0,0 texel) or
+    // matches current within epsilon, treat as zero motion.
+    vec2 delta = cur - prev;
+    if (dot(prev, prev) < 0.001 || abs(prev.x - 1.0) < 0.0001) delta = vec2(0.0);
+    // Clamp per-frame travel so a lost-then-found landmark doesn't teleport.
+    delta = clamp(delta, vec2(-0.15), vec2(0.15));
+
+    vec2 diff = uv - cur;
+    diff.x *= aspect;
+    float dist2 = dot(diff, diff);
+    if (dist2 >= cutoff2) return;
+
+    float falloff = exp(-dist2 / r2);
+
+    // Follow: push fluid in the direction the joint moved.
+    vec2 followVec = delta * followForce;
+    // Spawn: radial outward from the joint, scaled by visibility so low-confidence
+    // joints contribute less. Never zero — that's the "spawning from skeleton" feel.
+    vec2 radial = normalize(diff + vec2(0.0001)) * spawnForce * 0.02 * vis;
+
+    col.xy += (followVec + radial) * falloff;
+    col.xy = clamp(col.xy, 0.0, 1.0);
 }
 
 // ---- Multi-scale rotational curl measurement ----
@@ -235,19 +512,50 @@ void main() {
             col.xy += vec2(-gDiff.y, gDiff.x) * (sin(t * 0.4) > 0.0 ? 1.0 : -1.0) * intensity * 0.3 * rotFalloff;
         }
 
-        // Audio — bass creates force splats
-        if (audioBass > 0.2) {
-            float at = float(FRAMEINDEX) * 0.1;
-            vec2 splatPos = vec2(hash21(vec2(at, 1.0)), hash21(vec2(at, 2.0)));
-            vec2 mDiff = uv - splatPos;
-            mDiff.x *= aspect;
-            float dist2 = dot(mDiff, mDiff);
-            float splatR = splatRadius * (1.0 + audioBass * 3.0);
-            if (dist2 < splatR * splatR * 12.0) {
-                float falloff = exp(-dist2 / (splatR * splatR));
-                float splatAngle = hash21(vec2(at, 3.0)) * PI2;
-                col.xy += vec2(cos(splatAngle), sin(splatAngle)) * audioBass * 0.3 * splatForce * falloff;
-                col.xy = clamp(col.xy, 0.0, 1.0);
+        // ---- Body tracking: splats at every visible skeleton joint ----
+        // When pose is active, inject fluid at 13 key body joints. Each splat combines a
+        // movement-following force (fluid tracks body motion) with a radial outward spawn
+        // force (fluid emanates from the skeleton even when still).
+        if (poseActive() > 0.3) {
+            float poseR  = poseRadius;
+            float poseR2 = poseR * poseR;
+            float poseCutoff2 = poseR2 * 12.0;
+            // Unrolled joint list (literal ints required for GLSL ES 1.00 texture2D indexing
+            // inside helper calls). Key points: nose + shoulders + elbows + wrists +
+            // hips + knees + ankles.
+            poseSplat( 0, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // nose
+            poseSplat(11, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // L shoulder
+            poseSplat(12, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // R shoulder
+            poseSplat(13, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // L elbow
+            poseSplat(14, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // R elbow
+            poseSplat(15, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // L wrist
+            poseSplat(16, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // R wrist
+            poseSplat(23, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // L hip
+            poseSplat(24, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // R hip
+            poseSplat(25, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // L knee
+            poseSplat(26, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // R knee
+            poseSplat(27, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // L ankle
+            poseSplat(28, uv, aspect, poseR2, poseCutoff2, poseForce, poseSpawn, col); // R ankle
+        }
+
+        // Audio — bass creates force splats. Knee'd so a quiet track still
+        // nudges the fluid but a driving bassline reads clearly against the
+        // always-on self-advection swirl (house law: never silent-dead).
+        {
+            float bassP = smoothstep(0.05, 0.85, audioBass);
+            if (bassP > 0.01) {
+                float at = float(FRAMEINDEX) * 0.1;
+                vec2 splatPos = vec2(hash21(vec2(at, 1.0)), hash21(vec2(at, 2.0)));
+                vec2 mDiff = uv - splatPos;
+                mDiff.x *= aspect;
+                float dist2 = dot(mDiff, mDiff);
+                float splatR = splatRadius * (1.0 + bassP * 8.0);
+                if (dist2 < splatR * splatR * 12.0) {
+                    float falloff = exp(-dist2 / (splatR * splatR));
+                    float splatAngle = hash21(vec2(at, 3.0)) * PI2;
+                    col.xy += vec2(cos(splatAngle), sin(splatAngle)) * bassP * 1.6 * splatForce * falloff;
+                    col.xy = clamp(col.xy, 0.0, 1.0);
+                }
             }
         }
 
@@ -287,7 +595,20 @@ void main() {
         return;
     }
 
-    // ===== PASS 2: Final Render =====
+    // ===== PASS 2: prevPoseBuf snapshot (33x1) =====
+    // Runs AFTER velBuf/uvBuf so next frame's velocity pass reads this as the "previous"
+    // pose sample for per-joint delta computation.
+    if (PASSINDEX == 2) {
+        if (poseActive() > 0.3) {
+            gl_FragColor = texture2D(mpPoseLandmarks, uv);
+        } else {
+            // Pose off — write zeros so stale landmarks don't resurrect when re-enabled.
+            gl_FragColor = vec4(0.0);
+        }
+        return;
+    }
+
+    // ===== PASS 3: Final Render =====
 
     // Read warped UVs from the advection buffer
     vec2 warpedUV = texture2D(uvBuf, uv).rg;
@@ -337,9 +658,37 @@ void main() {
         vec2 sc = (gl_FragCoord.xy - Res * 0.5) / Res.x;
         vec3 viewDir = normalize(vec3(sc, -1.0));
         vec3 halfVec = normalize(lightDir - viewDir);
-        float spec = pow(max(dot(n, halfVec), 0.0), specPow) * specAmount;
+        float specRaw = pow(max(dot(n, halfVec), 0.0), specPow);
 
-        col = col * diff + vec3(spec);
+        // Phase Q v4: fwidth() AA on the specular ridge so caustic glints don't
+        // flicker at sub-pixel scale on high-DPI displays.
+        float ridgeMag = length(vec2(hR - hL, hU - hD)) * bumpHeight;
+        float aaW = max(fwidth(ridgeMag), 0.0001);
+        float ridgeMask = smoothstep(0.0, aaW * 4.0, ridgeMag);
+        float spec = specRaw * specAmount * ridgeMask;
+
+        // Phase Q v4: HDR specular peaks (1.4–2.0 linear) on bright wet caustic
+        // ridges only — gated by ridge strength and source brightness so flat
+        // regions stay matte. Bloom downstream picks these peaks up cleanly.
+        float srcBright = max(max(col.r, col.g), col.b);
+        float hdrGate = smoothstep(0.45, 0.85, srcBright)
+                      * smoothstep(0.04, 0.20, ridgeMag)
+                      * specRaw;
+        // Warm-white wet glint, peaks ~1.7–2.0 linear on the brightest pixels.
+        vec3 hdrPeak = vec3(1.0, 0.97, 0.90) * hdrGate * 1.6;
+
+        col = col * diff + vec3(spec) + hdrPeak;
+    }
+
+    // No internal tonemap — return LINEAR HDR. Downstream Phase Q bloom expects
+    // values >1.0 on highlights and clamps at composite time.
+
+    // Audio-reactive brightness pulse — direct hook in the final render pass
+    // so a driving bassline reads immediately, independent of advection lag/
+    // saturation dynamics in the velocity buffer (non-gating: 0 at silence).
+    {
+        float bassP = smoothstep(0.05, 0.85, audioBass);
+        col += vec3(0.14, 0.11, 0.07) * bassP;
     }
 
     // Transparent background
@@ -349,5 +698,23 @@ void main() {
         alpha = smoothstep(0.02, 0.15, lum);
     }
 
-    gl_FragColor = vec4(col, alpha);
+    // ---- universal color block (defaults = no-op) ----
+    vec3 uc = col;
+    float ucL = dot(uc, vec3(0.299, 0.587, 0.114));
+    uc = mix(vec3(ucL), uc, colorBoost);                   // saturation
+    if (hueShift > 0.0005) {                               // cheap hue rotate (YIQ)
+        float hA = hueShift * 6.2831853;
+        float hC = cos(hA), hS = sin(hA);
+        mat3 hM = mat3(0.299,0.587,0.114, 0.299,0.587,0.114, 0.299,0.587,0.114)
+                + hC * mat3(0.701,-0.587,-0.114, -0.299,0.413,-0.114, -0.300,-0.588,0.886)
+                + hS * mat3(0.168,0.330,-0.497, -0.328,0.035,0.292, 1.250,-1.050,-0.203);
+        uc = clamp(hM * uc, 0.0, 1.0);
+    }
+    float ucA = alpha;
+    if (bgColor.a > 0.0) {                                 // fill low-alpha bg region
+        uc = mix(uc, bgColor.rgb, (1.0 - ucA) * bgColor.a);
+        ucA = ucA + (1.0 - ucA) * bgColor.a;
+    }
+
+    gl_FragColor = vec4(uc, ucA);
 }

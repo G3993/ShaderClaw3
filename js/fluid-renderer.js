@@ -14,6 +14,16 @@ class FluidRenderer {
     const _isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
     const _defaultDyeRes = _isMobile ? 512 : 2048;
 
+    // Phones and tablets: the finger is what moves the fluid. The automatic
+    // movement only plays as an idle show, and steps aside the moment you touch.
+    this.touchFirst = _isMobile || (typeof matchMedia === 'function' &&
+      matchMedia('(hover: none) and (pointer: coarse)').matches);
+    this._lastTouchT = 0;       // last time a pointer drove the fluid
+    this._wasDown = 0;
+    this._fingers = {};         // touch id -> { x, y, color }
+    this._fingerCount = 0;
+    this.IDLE_RESUME_MS = 6000; // automatic movement returns after this long untouched
+
     // Simulation config (exposed as UI controls)
     this.config = {
       SIM_RESOLUTION: _isMobile ? 128 : 256,
@@ -719,14 +729,21 @@ class FluidRenderer {
       }
     }
 
-    // Mouse splats
-    if (mouseDown || (Math.abs(mouseDelta[0]) > 0.001 || Math.abs(mouseDelta[1]) > 0.001)) {
+    // Mouse splats (fingers on a touch screen go through fingerDown/fingerMove instead)
+    const _moved = Math.abs(mouseDelta[0]) > 0.001 || Math.abs(mouseDelta[1]) > 0.001;
+    if (this._fingerCount > 0) {
+      this._lastTouchT = now;
+    } else if (mouseDown || _moved) {
+      this._lastTouchT = now;
       const dx = mouseDelta[0] * this.config.SPLAT_FORCE;
       const dy = mouseDelta[1] * this.config.SPLAT_FORCE;
       if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
         this.addSplat(mousePos[0], mousePos[1], dx, dy, this._pointerColor);
+      } else if (mouseDown && !this._wasDown) {
+        this._tapSplat(mousePos[0], mousePos[1], this._pointerColor);
       }
     }
+    this._wasDown = mouseDown ? 1 : 0;
 
     // Audio-reactive splats — throttled to avoid flooding from mic noise
     if (audioData) {
@@ -783,6 +800,60 @@ class FluidRenderer {
       }
     }
 
+    // MediaPipe pose splats — skeleton joints drive fluid just like mouse/hand
+    if (mediaPipe && mediaPipe.active && mediaPipe.modes && mediaPipe.modes.pose
+        && mediaPipe._lastPoseLandmarks && mediaPipe._lastPoseLandmarks.length > 28) {
+      const pl = mediaPipe._lastPoseLandmarks;
+      // Key joints: nose(0), shoulders(11,12), elbows(13,14), wrists(15,16),
+      //             hips(23,24), knees(25,26), ankles(27,28)
+      const POSE_JOINTS = [0, 11,12, 13,14, 15,16, 23,24, 25,26, 27,28];
+      // Per-joint color palette for visual variety
+      const JOINT_COLORS = [
+        {r:1.0, g:0.8, b:0.3},  // nose — gold
+        {r:0.3, g:0.7, b:1.0},  // L shoulder — cyan
+        {r:0.3, g:0.7, b:1.0},  // R shoulder
+        {r:0.2, g:1.0, b:0.6},  // L elbow — green
+        {r:0.2, g:1.0, b:0.6},  // R elbow
+        {r:0.9, g:0.3, b:1.0},  // L wrist — purple
+        {r:0.9, g:0.3, b:1.0},  // R wrist
+        {r:1.0, g:0.4, b:0.2},  // L hip — orange
+        {r:1.0, g:0.4, b:0.2},  // R hip
+        {r:0.3, g:0.4, b:1.0},  // L knee — blue
+        {r:0.3, g:0.4, b:1.0},  // R knee
+        {r:1.0, g:0.2, b:0.4},  // L ankle — red-pink
+        {r:1.0, g:0.2, b:0.4},  // R ankle
+      ];
+
+      if (!this._lastPosePos) this._lastPosePos = {};
+
+      for (let i = 0; i < POSE_JOINTS.length; i++) {
+        const ji = POSE_JOINTS[i];
+        const lm = pl[ji];
+        if (!lm || (lm.visibility !== undefined && lm.visibility < 0.3)) continue;
+
+        // Mirror X (selfie view), Y is already 1-y from gesture.js
+        const jx = 1.0 - lm.x;
+        const jy = lm.y;
+        const key = 'pose_' + ji;
+
+        if (this._lastPosePos[key] !== undefined) {
+          const prevX = this._lastPosePos[key][0];
+          const prevY = this._lastPosePos[key][1];
+          const jdx = (jx - prevX) * this.config.SPLAT_FORCE * 0.6;
+          const jdy = (jy - prevY) * this.config.SPLAT_FORCE * 0.6;
+          // Lower threshold than hand — pose tracks slower so deltas are smaller
+          if (Math.abs(jdx) > 0.2 || Math.abs(jdy) > 0.2) {
+            const color = this.config.COLORFUL ? this._randomColor() : JOINT_COLORS[i];
+            this.addSplat(jx, jy, jdx, jdy, color);
+          }
+        }
+        this._lastPosePos[key] = [jx, jy];
+      }
+    } else if (this._lastPosePos) {
+      // Pose turned off — clear tracked positions so we don't get a teleport on re-enable
+      this._lastPosePos = null;
+    }
+
     // Pinch-to-fade: any hand pinching triggers opacity decay
     const anyPinch = mediaPipe && mediaPipe.active && (mediaPipe.isPinching || mediaPipe.isPinching2);
     if (anyPinch) {
@@ -795,7 +866,13 @@ class FluidRenderer {
     }
 
     // Movement patterns — virtual cursors that simulate continuous mouse movement
-    if (this.config.MOVEMENT) {
+    // Skip when pose tracking is active: body becomes the sole source of fluid.
+    const _poseActive = mediaPipe && mediaPipe.active && mediaPipe.modes && mediaPipe.modes.pose
+        && mediaPipe._lastPoseLandmarks && mediaPipe._lastPoseLandmarks.length > 28;
+    // On touch screens it also waits while a finger is (or was just) driving.
+    const _touchOwns = this.touchFirst && this._lastTouchT > 0 &&
+      (now - this._lastTouchT) < this.IDLE_RESUME_MS;
+    if (this.config.MOVEMENT && !_poseActive && !_touchOwns) {
       const t = performance.now() * 0.001 * this.config.MOVE_SPEED;
       const spread = this.config.MOVE_SPREAD * 0.42;
       const forceScale = this.config.MOVE_INTENSITY * this.config.SPLAT_FORCE * 0.8;
@@ -874,6 +951,43 @@ class FluidRenderer {
     // Run simulation
     this.step(dt);
   }
+
+  // ── Touch: every finger stirs the fluid on its own ─────────
+
+  // A press that doesn't travel still leaves a mark: a small burst outward.
+  _tapSplat(x, y, color) {
+    const f = this.config.SPLAT_FORCE * 0.02;
+    const a0 = Math.random() * Math.PI * 2;
+    for (let i = 0; i < 3; i++) {
+      const a = a0 + i * 2.094;
+      this.addSplat(x, y, Math.cos(a) * f, Math.sin(a) * f, color);
+    }
+  }
+
+  fingerDown(id, x, y) {
+    if (!this.active) return;
+    if (!this._fingers[id]) this._fingerCount++;
+    const color = this.config.COLORFUL ? this._randomColor() : this._pointerColor;
+    this._fingers[id] = { x, y, color };
+    this._lastTouchT = performance.now();
+    this._tapSplat(x, y, color);
+  }
+
+  fingerMove(id, x, y) {
+    const f = this._fingers[id];
+    if (!this.active || !f) return;
+    const dx = (x - f.x) * this.config.SPLAT_FORCE;
+    const dy = (y - f.y) * this.config.SPLAT_FORCE;
+    f.x = x; f.y = y;
+    this._lastTouchT = performance.now();
+    if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) this.addSplat(x, y, dx, dy, f.color);
+  }
+
+  fingerUp(id) {
+    if (this._fingers[id]) { delete this._fingers[id]; this._fingerCount--; }
+  }
+
+  fingersClear() { this._fingers = {}; this._fingerCount = 0; }
 
   // ── Uniform helpers ─────────────────────────────────────────
 

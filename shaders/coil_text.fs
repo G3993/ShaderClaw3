@@ -1,69 +1,157 @@
 /*{
-  "CATEGORIES": ["Generator", "Text"],
+  "CATEGORIES": [
+    "Generator",
+    "Text"
+  ],
   "DESCRIPTION": "Text arranged along a spiral/coil path with rotating colored ring bands",
   "INPUTS": [
-    { "NAME": "msg", "TYPE": "text", "DEFAULT": "ETHEREA", "MAX_LENGTH": 12 },
-    { "NAME": "preset", "TYPE": "long", "VALUES": [0,1,2,3,4,5,6,7], "LABELS": ["Wide","Tight","Star","Hourglass","Lemniscate","Spacer","Dense","Pulse"], "DEFAULT": 0 },
-    { "NAME": "speed", "TYPE": "float", "MIN": 0.1, "MAX": 3.0, "DEFAULT": 0.3 },
-    { "NAME": "rings", "TYPE": "float", "MIN": 3.0, "MAX": 15.0, "DEFAULT": 8.0 },
-    { "NAME": "textColor", "TYPE": "color", "DEFAULT": [1.0, 1.0, 1.0, 1.0] },
-    { "NAME": "bgColor", "TYPE": "color", "DEFAULT": [0.0, 0.0, 0.0, 1.0] },
-    { "NAME": "textScale", "TYPE": "float", "MIN": 0.3, "MAX": 2.0, "DEFAULT": 1.0 },
-    { "NAME": "transparentBg", "TYPE": "bool", "DEFAULT": false }
+    {
+      "NAME": "preset",
+      "LABEL": "Coil Pattern",
+      "TYPE": "long",
+      "VALUES": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "LABELS": [
+        "Wide",
+        "Tight",
+        "Star",
+        "Hourglass",
+        "Lemniscate",
+        "Spacer",
+        "Dense",
+        "Pulse"
+      ],
+      "DEFAULT": 0,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "rings",
+      "LABEL": "Rings",
+      "TYPE": "float",
+      "MIN": 3,
+      "MAX": 15,
+      "DEFAULT": 8,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "speed",
+      "LABEL": "Speed",
+      "TYPE": "float",
+      "MIN": 0.1,
+      "MAX": 3,
+      "DEFAULT": 0.3,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "textColor",
+      "LABEL": "Text Color",
+      "TYPE": "color",
+      "DEFAULT": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "hueShift",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "LABEL": "Hue Shift",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorBoost",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "LABEL": "Color Boost",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "msg",
+      "LABEL": "Message",
+      "TYPE": "text",
+      "DEFAULT": "AVA",
+      "MAX_LENGTH": 12,
+      "GROUP": "Text"
+    },
+    {
+      "NAME": "textScale",
+      "LABEL": "Text Scale",
+      "TYPE": "float",
+      "MIN": 0.3,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "GROUP": "Text"
+    },
+    {
+      "NAME": "bgColor",
+      "LABEL": "Background Color",
+      "TYPE": "color",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "transparentBg",
+      "LABEL": "Transparent Background",
+      "TYPE": "bool",
+      "DEFAULT": true,
+      "GROUP": "Background"
+    }
   ]
 }*/
 
 const float PI = 3.14159265;
 const float TWO_PI = 6.28318530;
 
-// ── Font engine: 5x7 bitmap font packed into two floats ──────────────
-
-vec2 charData(int ch) {
-    if (ch == 0)  return vec2(1033777.0, 14897.0);
-    if (ch == 1)  return vec2(1001022.0, 31281.0);
-    if (ch == 2)  return vec2(541230.0, 14896.0);
-    if (ch == 3)  return vec2(575068.0, 29265.0);
-    if (ch == 4)  return vec2(999967.0, 32272.0);
-    if (ch == 5)  return vec2(999952.0, 32272.0);
-    if (ch == 6)  return vec2(771630.0, 14896.0);
-    if (ch == 7)  return vec2(1033777.0, 17969.0);
-    if (ch == 8)  return vec2(135310.0, 14468.0);
-    if (ch == 9)  return vec2(68172.0, 7234.0);
-    if (ch == 10) return vec2(807505.0, 18004.0);
-    if (ch == 11) return vec2(541215.0, 16912.0);
-    if (ch == 12) return vec2(706097.0, 18293.0);
-    if (ch == 13) return vec2(640561.0, 18229.0);
-    if (ch == 14) return vec2(575022.0, 14897.0);
-    if (ch == 15) return vec2(999952.0, 31281.0);
-    if (ch == 16) return vec2(579149.0, 14897.0);
-    if (ch == 17) return vec2(1004113.0, 31281.0);
-    if (ch == 18) return vec2(460334.0, 14896.0);
-    if (ch == 19) return vec2(135300.0, 31876.0);
-    if (ch == 20) return vec2(575022.0, 17969.0);
-    if (ch == 21) return vec2(567620.0, 17969.0);
-    if (ch == 22) return vec2(710513.0, 17969.0);
-    if (ch == 23) return vec2(141873.0, 17962.0);
-    if (ch == 24) return vec2(135300.0, 17962.0);
-    if (ch == 25) return vec2(139807.0, 31778.0);
-    return vec2(0.0, 0.0);
-}
+// ── Font engine ──────────────────────────────────────────────────────
+// Atlas-based (replaces legacy hardcoded 5x7 packed-bit charData() bitmap
+// with a sample from the shared, high-resolution fontAtlasTex).
 
 float charPixel(int ch, float col, float row) {
-    vec2 data = charData(ch);
-    float rowIdx = floor(row);
-    float rowVal;
-    if (rowIdx < 4.0) { rowVal = mod(floor(data.x / pow(32.0, rowIdx)), 32.0); }
-    else { rowVal = mod(floor(data.y / pow(32.0, rowIdx - 4.0)), 32.0); }
-    return mod(floor(rowVal / pow(2.0, 4.0 - floor(col))), 2.0);
+    if (ch < 0 || ch > 36) return 0.0;
+    vec2 uv = vec2(col / 5.0, row / 7.0);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    return smoothstep(0.1, 0.55, texture2D(fontAtlasTex, vec2((float(ch) + uv.x) / 37.0, uv.y)).r);
+}
+
+// Accept both atlas indices (0-36, fed by the app) and raw ASCII codes
+// (fed by some hosts): map ASCII letters/digits/space onto atlas indices.
+int normChar(int c) {
+    if (c >= 65 && c <= 90) return c - 65;      // ASCII 'A'-'Z'
+    if (c >= 97 && c <= 122) return c - 97;     // ASCII 'a'-'z'
+    if (c == 32) return 26;                     // ASCII space
+    if (c >= 48 && c <= 57) return c - 48 + 27; // ASCII '0'-'9'
+    return c;                                    // already an atlas index
 }
 
 int getChar(int slot) {
-    if (slot == 0) return int(msg_0); if (slot == 1) return int(msg_1);
-    if (slot == 2) return int(msg_2); if (slot == 3) return int(msg_3);
-    if (slot == 4) return int(msg_4); if (slot == 5) return int(msg_5);
-    if (slot == 6) return int(msg_6); if (slot == 7) return int(msg_7);
-    if (slot == 8) return int(msg_8); if (slot == 9) return int(msg_9);
-    if (slot == 10) return int(msg_10); return int(msg_11);
+    int c;
+    if (slot == 0) c = int(msg_0); else if (slot == 1) c = int(msg_1);
+    else if (slot == 2) c = int(msg_2); else if (slot == 3) c = int(msg_3);
+    else if (slot == 4) c = int(msg_4); else if (slot == 5) c = int(msg_5);
+    else if (slot == 6) c = int(msg_6); else if (slot == 7) c = int(msg_7);
+    else if (slot == 8) c = int(msg_8); else if (slot == 9) c = int(msg_9);
+    else if (slot == 10) c = int(msg_10); else c = int(msg_11);
+    return normChar(c);
 }
 
 int charCount() { int n = int(msg_len); return n > 0 ? n : 1; }
@@ -87,6 +175,13 @@ void main() {
 
     int numChars = charCount();
     int presetIdx = int(preset);
+
+    // ── Soft-knee audio conditioning (playbook standard snippet) ─────
+    float bassP = pow(clamp(smoothstep(0.05, 0.85, audioBass), 0.0, 1.0), 1.6);
+    float midP  = pow(clamp(smoothstep(0.08, 0.85, audioMid),  0.0, 1.0), 1.3);
+    float highP = pow(clamp(smoothstep(0.10, 0.90, audioHigh), 0.0, 1.0), 1.2);
+    float drive = 0.25 + 0.75 * clamp(smoothstep(0.05, 0.9, audioEnergy), 0.0, 1.0);
+    float kick  = audioBeatPulse * audioBeatPulse;
 
     // ── Preset parameters ────────────────────────────────────────────
     float innerRadius = 0.1;
@@ -151,6 +246,8 @@ void main() {
     // ── Pixel to centered, aspect-corrected coordinates ──────────────
     vec2 center = vec2(0.5 * aspect, 0.5);
     vec2 p = vec2(uv.x * aspect, uv.y) - center;
+    // Bass breathes the whole coil outward (smoothed zoom, layout unchanged)
+    p /= 1.0 + 0.15 * bassP;
 
     // ── Polar coordinates ────────────────────────────────────────────
     float radius = length(p);
@@ -292,9 +389,11 @@ void main() {
 
     // ── Map local position to character cell UV ──────────────────────
     // Character cell is adjustedCharW wide, charH tall
+    // Energy + mids thicken the glyphs in place (cell centers untouched)
+    float swell = 1.0 + 0.04 * (drive - 0.25) + 0.12 * midP;
     vec2 cellUV;
-    cellUV.x = (localPos.x / adjustedCharW) + 0.5;
-    cellUV.y = 1.0 - ((localPos.y / charH) + 0.5);
+    cellUV.x = (localPos.x / (adjustedCharW * swell)) + 0.5;
+    cellUV.y = 1.0 - ((localPos.y / (charH * swell)) + 0.5);
 
     // ── Sample the character ─────────────────────────────────────────
     float textHit = 0.0;
@@ -340,6 +439,23 @@ void main() {
         alpha = textHit;
         finalCol = mix(vec3(0.0), textColor.rgb, textHit);
     }
+
+    // Highs + beat pulse sparkle the glyph pixels only
+    finalCol *= 1.0 + (0.30 * highP + 0.30 * kick) * textHit;
+
+    // ---- universal color block (defaults = no-op) ----
+    vec3 uc = finalCol;
+    float ucL = dot(uc, vec3(0.299, 0.587, 0.114));
+    uc = mix(vec3(ucL), uc, colorBoost);                     // saturation
+    if (hueShift > 0.0005) {                                  // cheap hue rotate (YIQ)
+        float hA = hueShift * 6.2831853;
+        float hC = cos(hA), hS = sin(hA);
+        mat3 hM = mat3(0.299,0.587,0.114, 0.299,0.587,0.114, 0.299,0.587,0.114)
+                + hC * mat3(0.701,-0.587,-0.114, -0.299,0.413,-0.114, -0.300,-0.588,0.886)
+                + hS * mat3(0.168,0.330,-0.497, -0.328,0.035,0.292, 1.250,-1.050,-0.203);
+        uc = clamp(hM * uc, 0.0, 1.0);
+    }
+    finalCol = uc;
 
     gl_FragColor = vec4(finalCol, alpha);
 }

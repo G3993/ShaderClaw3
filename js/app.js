@@ -370,6 +370,465 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  // === Shader transitions: gl-transitions library (transitions/*.glsl), started on the beat ===
+  // When a layer's shader changes we keep the outgoing frame (layer._transitionTex, "from"),
+  // wait for the next beat (audio bus BPM + beat phase; 120 BPM fallback), then run the chosen
+  // transition for N beats over the live new shader ("to"). Same files and contract as Easel.
+  const _xf = { index: null, src: {}, progs: {}, switchCount: 0 };
+  window._sc3Transitions = _xf;   // inspectable from the console / MCP bridge
+  const XF_AUTO_ORDER = ['NY_TileFlip', 'NY_SplitFlap', 'NY_FlowMorph', 'NY_Mosaic', 'NY_SubwayDoors', 'NY_BeatSlices', 'NY_Iris',
+                         'NY_TrainPass', 'NY_InkBleed', 'NY_Shatter', 'NY_LumaMorph', 'NY_SprayOver', 'NY_ZoomPunch', 'NY_ScanRoll'];
+  (async function _loadTransitions() {
+    try {
+      const idx = await (await fetch('transitions/index.json')).json();
+      _xf.index = idx;
+      const sel = document.getElementById('transition-sel');
+      const beatsSel = document.getElementById('transition-beats');
+      for (const n of idx.all) {
+        const o = document.createElement('option');
+        o.value = n; o.textContent = 'Transition: ' + n.replace(/^NY_/, 'NY ').replace(/([a-z])([A-Z])/g, '$1 $2');
+        sel && sel.appendChild(o);
+      }
+      try {
+        const saved = localStorage.getItem('sc3.transition'); if (saved && sel) sel.value = saved;
+        const savedB = localStorage.getItem('sc3.transitionBeats'); if (savedB && beatsSel) beatsSel.value = savedB;
+      } catch (e) {}
+      if (sel) sel.addEventListener('change', () => { try { localStorage.setItem('sc3.transition', sel.value); } catch (e) {} });
+      if (beatsSel) beatsSel.addEventListener('change', () => { try { localStorage.setItem('sc3.transitionBeats', beatsSel.value); } catch (e) {} });
+    } catch (e) { console.warn('[transitions] library not loaded:', e); }
+  })();
+  async function _xfSource(name) {
+    if (_xf.src[name]) return _xf.src[name];
+    const txt = await (await fetch('transitions/' + name + '.glsl')).text();
+    _xf.src[name] = txt;
+    return txt;
+  }
+  const XF_VIEWER = 'AVA_Dissolve';
+  _xfSource(XF_VIEWER).catch(() => {});   // warm, so the first switch already dissolves
+  function _xfProgram(gl, name) {
+    if (_xf.progs[name]) return _xf.progs[name];
+    const body0 = _xf.src[name];
+    if (!body0) return null;
+    // gl-transitions convention: `uniform T name; // = value` becomes a baked-in constant
+    let body = body0.replace(/#version[^\n]*/g, '').replace(/precision\s+\w+\s+float\s*;/g, '')
+      .replace(/uniform\s+(\w+)\s+(\w+)\s*;\s*\/\/\s*=\s*([^\n]+)/g, (m, ty, nm, val) => 'const ' + ty + ' ' + nm + ' = ' + val.trim().replace(/;$/, '') + ';');
+    const fsSrc = 'precision highp float;\nvarying vec2 vUv;\nuniform sampler2D from; uniform sampler2D to; uniform float progress; uniform float ratio;\n' +
+      'uniform float audioRMS; uniform float audioBass; uniform float audioMid; uniform float audioHigh; uniform float audioBeat;\n' +
+      'vec4 getFromColor(vec2 uv) { return texture2D(from, uv); }\nvec4 getToColor(vec2 uv) { return texture2D(to, uv); }\n' + body +
+      '\nvoid main() { gl_FragColor = transition(vUv); }\n';
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, 'attribute vec2 position;varying vec2 vUv;void main(){vUv=position*0.5+0.5;gl_Position=vec4(position,0.,1.);}');
+    gl.compileShader(vs);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fs, fsSrc); gl.compileShader(fs);
+    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) { console.warn('[transitions] ' + name + ':', gl.getShaderInfoLog(fs)); _xf.progs[name] = false; return false; }
+    const p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs); gl.bindAttribLocation(p, 0, 'position'); gl.linkProgram(p);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    const loc = {};
+    for (const n of ['from', 'to', 'progress', 'ratio', 'audioRMS', 'audioBass', 'audioMid', 'audioHigh', 'audioBeat']) loc[n] = gl.getUniformLocation(p, n);
+    _xf.progs[name] = { p, loc };
+    return _xf.progs[name];
+  }
+  // decide how this layer's change should play; returns false for the old alpha crossfade
+  function _xfBegin(layer) {
+    const sel = document.getElementById('transition-sel');
+    const mode = sel ? sel.value : 'auto';
+    const beatsSel = document.getElementById('transition-beats');
+    const beats = beatsSel ? Number(beatsSel.value) : 4;
+    layer._xfName = null;
+    // Viewer: one quiet, unhurried dissolve every time — no beat sync, no effect roulette
+    if (document.body.classList.contains('viewing')) {
+      layer._xfName = XF_VIEWER;
+      layer._xfStart = performance.now();
+      layer._xfDur = 1400;
+      _xf.last = { name: XF_VIEWER, layer: layer.id, waitMs: 0, durMs: 1400 };
+      _xfSource(XF_VIEWER).catch(() => { layer._xfName = null; });
+      return true;
+    }
+    if (mode === 'cut') { layer._transitionStart = null; return true; }
+    if (mode === 'crossfade' || !_xf.index) return false;
+    const name = mode === 'auto' ? XF_AUTO_ORDER[_xf.switchCount++ % XF_AUTO_ORDER.length] : mode;
+    const bus = window._audioBus || {};
+    const conf = (bus.audioBPMConfidence || 0) > 0.35 && (bus.audioBPM || 0) > 40;
+    const msPerBeat = 60000 / (conf ? bus.audioBPM : 120);
+    const wait = conf ? (1 - (bus.audioBeatPhase || 0)) * msPerBeat : 0;     // land on the next beat
+    layer._xfName = name;
+    _xf.last = { name, layer: layer.id, waitMs: Math.round(wait), durMs: Math.round(beats * msPerBeat) };
+    layer._xfStart = performance.now() + wait;
+    layer._xfDur = beats * msPerBeat;
+    _xfSource(name).catch(() => { layer._xfName = null; });
+    return true;
+  }
+  function _xfRender(gl, layer) {
+    const prog = layer._xfName ? _xfProgram(gl, layer._xfName) : null;
+    if (prog === false) { layer._xfName = null; return false; }
+    const now = performance.now();
+    const t = Math.max(0, Math.min(1, (now - layer._xfStart) / Math.max(layer._xfDur, 1)));
+    if (t >= 1) { layer._xfName = null; layer._transitionStart = null; return false; }
+    const w = layer.fbo.width, h = layer.fbo.height;
+    // copy the new shader's frame ("to") out of the layer FBO
+    if (!layer._xfToTex || layer._xfToSize[0] !== w || layer._xfToSize[1] !== h) {
+      if (!layer._xfToTex) layer._xfToTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, layer._xfToTex);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      layer._xfToSize = [w, h];
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fbo.fbo);
+    gl.bindTexture(gl.TEXTURE_2D, layer._xfToTex);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+    if (!prog) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return true; }   // source still loading: hold the new frame
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(prog.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, layer._transitionTex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, layer._xfToTex);
+    const L = prog.loc, bus = window._audioBus || {};
+    if (L.from) gl.uniform1i(L.from, 0);
+    if (L.to) gl.uniform1i(L.to, 1);
+    if (L.progress) gl.uniform1f(L.progress, t);
+    if (L.ratio) gl.uniform1f(L.ratio, w / h);
+    if (L.audioRMS) gl.uniform1f(L.audioRMS, bus.audioLevel || 0);
+    if (L.audioBass) gl.uniform1f(L.audioBass, bus.audioBass || 0);
+    if (L.audioMid) gl.uniform1f(L.audioMid, bus.audioMid || 0);
+    if (L.audioHigh) gl.uniform1f(L.audioHigh, bus.audioHigh || 0);
+    if (L.audioBeat) gl.uniform1f(L.audioBeat, bus.audioBeatPulse || 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, isfRenderer.posBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return true;
+  }
+
+  // === Touch auto-map ===
+  // Like plugging in a MIDI controller: every shader's own controls are mapped to gestures
+  // the moment it loads, a different set for each shader.
+  //   drag sideways / up-down  -> two knobs (they stay where you leave them)
+  //   pinch                    -> a third knob (zoom or size when the shader has one)
+  //   how fast you move        -> an intensity control, and it stands in for sound
+  //   double tap               -> next look (palette / mode / style)
+  //   triple tap               -> everything back to how it started
+  let _touchSeen = false;
+  const _lq = { fingers: {}, count: 0, lastInput: -1e9, mouse: [0.5, 0.5], energy: 0, hold: 0, lastT: 0,
+                pinchD: 0, taps: 0, tapTimer: null, chip: null, chipTimer: null };
+  window._sc3Touch = _lq;
+  function _lqChip(text) {
+    if (!text) return;
+    if (!_lq.chip) {
+      const c = document.createElement('div');
+      c.id = 'touch-map-chip';
+      c.style.cssText = 'position:absolute;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);' +
+        'padding:8px 16px;background:rgba(12,12,14,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);' +
+        'border:1px solid rgba(255,255,255,.08);border-radius:999px;color:rgba(255,255,255,.88);font:500 13px/1.2 var(--sc-font,-apple-system,sans-serif);' +
+        'white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:34;opacity:0;transition:opacity .25s';
+      (document.getElementById('preview') || document.body).appendChild(c);
+      _lq.chip = c;
+    }
+    const hint = document.getElementById('interact-hint'); if (hint) hint.classList.add('dismissed');
+    _lq.chip.textContent = text;
+    _lq.chip.style.opacity = '1';
+    clearTimeout(_lq.chipTimer);
+    _lq.chipTimer = setTimeout(() => { _lq.chip.style.opacity = '0'; }, 1600);
+  }
+  function _lqFinger(kind, id, x, y) {
+    const now = performance.now();
+    if (kind === 'down') {
+      if (!_lq.fingers[id]) _lq.count++;
+      _lq.fingers[id] = { x, y, px: x, py: y, kx: x, ky: y, sx: x, sy: y, t0: now, turning: false };
+      _lq.energy = Math.max(_lq.energy, 0.55);                // a tap is a hit
+      _lq.pinchD = 0;
+      if (_lq.count === 1) for (const k in _pmDir) delete _pmDir[k];
+    } else if (kind === 'move') {
+      const f = _lq.fingers[id]; if (f) { f.x = x; f.y = y; _pmGesture(); }
+    } else if (kind === 'up') {
+      const f = _lq.fingers[id];
+      if (f) {
+        delete _lq.fingers[id]; _lq.count--;
+        _lq.pinchD = 0;
+        for (const k in _lq.fingers) { const g = _lq.fingers[k]; g.kx = g.x; g.ky = g.y; }   // no jump after a pinch
+        const quick = now - f.t0 < 300 && Math.hypot(f.x - f.sx, f.y - f.sy) < 0.035;
+        if (quick && _lq.count === 0) {
+          _lq.taps++;
+          clearTimeout(_lq.tapTimer);
+          _lq.tapTimer = setTimeout(() => { const n = _lq.taps; _lq.taps = 0; if (n >= 2) _pmTaps(n); }, 330);
+        } else if (!quick) { _lq.taps = 0; }
+      }
+    } else { _lq.fingers = {}; _lq.count = 0; _lq.pinchD = 0; }
+    _lq.lastInput = now;
+  }
+  // Once a frame: how far the pointer travelled -> energy (quick up, slow down)
+  function _trTrack() {
+    const now = performance.now();
+    const dt = Math.min((now - (_lq.lastT || now)) / 1000, 0.1); _lq.lastT = now;
+    let travel = 0;
+    if (_lq.count > 0) {
+      for (const id in _lq.fingers) {
+        const f = _lq.fingers[id];
+        travel += Math.hypot(f.x - f.px, f.y - f.py);
+        f.px = f.x; f.py = f.y;
+        _lq.mouse[0] = f.x; _lq.mouse[1] = f.y;
+      }
+    } else {
+      const mx = isfRenderer.mousePos[0], my = isfRenderer.mousePos[1];
+      travel = Math.hypot(mx - _lq.mouse[0], my - _lq.mouse[1]);
+      _lq.mouse[0] = mx; _lq.mouse[1] = my;
+      if (travel > 0.0006) _lq.lastInput = now;
+    }
+    const speed = dt > 0 ? travel / dt : 0;                   // screens per second
+    const want = Math.min(1, speed * 0.9);
+    if (want > _lq.energy) _lq.energy += (want - _lq.energy) * 0.35;
+    else _lq.energy *= Math.exp(-dt * 2.2);
+    const holdWant = _lq.count > 0 ? 1 : 0;
+    _lq.hold += (holdWant - _lq.hold) * (holdWant ? 0.2 : 0.06);
+    if (_lq.energy < 0.001) _lq.energy = 0;
+  }
+  function _trNative(layer) {
+    if (layer._trProg !== layer.program) {
+      layer._trProg = layer.program;
+      // The host wrapper touches mousePos in every shader, so ask the shader's own source
+      layer._trIsNative = /\b(mousePos|mouseDelta|mouseDown|pinchHold|iMouse)\b/.test(layer._isfSource || '');
+    }
+    return layer._trIsNative;
+  }
+
+  // Controls that must not be played with: clocks (they jump), cost, and sound trims
+  const PM_SKIP = /speed|rate|tempo|spin|scroll|tumble|wander|cycle|period|audio|react|response|quality|res$|iters|loops|layers|count|steps|march|sim|seed|dynamics|time|loop|cols|rows|opacity|alpha|fade|mix$|^(drift|breath|sway|grain|grainamt|vignette|invert|brightness|exposure|contrast|trail|trailamt|decay|damping|backamt|fog|haze)$/i;
+  const PM_X = [/^cam(az|orbit$|yaw|angle|rot|x$)/i, /azim|yaw|^orbit$|orbitangle/i, /^(light|sun|key)(az|angle|x$)/i,
+    /^(angle|rotation|rotate|rot|pan|heading)$/i];
+  const PM_Y = [/^cam(pitch|height|el|tilt|y$)/i, /pitch|elev|^(sun|light|key)(el|height)/i, /^tilt$/i];
+  const PM_PINCH = [/^(zoom|camdist|camdistance|fov|perspective|lens)$/i, /zoom|scale$/i, /size|radius|spread|depth|thickness|density|width/i];
+  const PM_E = /glow|bloom|warp|turbul|distort|wobble|wiggle|pulse|chaos|shimmer|sparkle|colorboost|aberration|dispersion|iridescence|intensity|amplitude|amp$|strength|energy|kick|caustic|glint|sheen/i;
+  const PM_LOOK = /palette|mode|style|look|scheme|theme|shape|pattern|preset|type|variant|color|material|scene/i;
+  const PM_LOOK_SKIP = /quality|res|iters|sim|count|layers|steps|audio|band|blend|march|aspect/i;
+  const _pmHash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const _pmLabel = (i) => i ? (i.LABEL || i.NAME.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase())) : '';
+  function _pmPick(layer) {
+    const nb = (layer.mpBindings || []).length;
+    if (layer._pmProg === layer.program && layer._pmNb === nb) return layer._pmPick;
+    layer._pmProg = layer.program; layer._pmNb = nb;
+    layer._pmPick = null;
+    const native = _trNative(layer);                         // reads the pointer itself: leave drag to it
+    const ins = (layer.inputs || []).filter(i => i && i.NAME);
+    const pick = { x: null, y: null, pinch: null, e: null, pt: null, look: null, home: {} };
+    // A control that already has a signal bound to it belongs to that binding
+    const bound = new Set((layer.mpBindings || []).map(b => b.param));
+    const floats = ins.filter(i => i.TYPE === 'float' && typeof i.MIN === 'number' && typeof i.MAX === 'number' && i.MAX > i.MIN && !bound.has(i.NAME));
+    let fl = floats.filter(i => !PM_SKIP.test(i.NAME));
+    // spare controls for shaders with very few: anything but sound trims and render cost
+    let spare = floats.filter(i => PM_SKIP.test(i.NAME) && !/audio|react|response|quality|res$|iters|steps|march|sim|seed|opacity|alpha|time|period/i.test(i.NAME));
+    const seed = _pmHash((layer.manifestEntry && layer.manifestEntry.file) || ins.map(i => i.NAME).join());
+    const take = (f) => { fl = fl.filter(i => i !== f); spare = spare.filter(i => i !== f); return f; };
+    const byList = (lists) => { for (const re of lists) { const f = fl.find(i => re.test(i.NAME)); if (f) return take(f); } return null; };
+    const anyOf = (arr, salt) => arr.length ? take(arr[(seed + salt * 7919) % arr.length]) : null;
+    const calm = () => fl.filter(i => !PM_E.test(i.NAME));
+    if (!native) {
+      const pt = ins.find(i => i.TYPE === 'point2D');
+      const cx = fl.find(i => /^cent(er|re)x$/i.test(i.NAME)), cy = fl.find(i => /^cent(er|re)y$/i.test(i.NAME));
+      if (pt) pick.pt = pt;
+      else if (cx && cy) { pick.x = take(cx); pick.y = take(cy); }
+    }
+    pick.pinch = byList(PM_PINCH);
+    pick.e = anyOf(fl.filter(i => PM_E.test(i.NAME)), 1);
+    if (!native && !pick.pt && !pick.x) {
+      // the camera if there is one, otherwise two of the shader's own controls
+      pick.x = byList(PM_X) || anyOf(calm(), 2) || anyOf(fl, 2) || anyOf(spare, 2);
+      pick.y = byList(PM_Y) || anyOf(calm(), 3) || anyOf(fl, 3) || anyOf(spare, 3);
+    }
+    if (!pick.pinch) pick.pinch = anyOf(calm(), 5) || anyOf(fl, 5) || anyOf(spare, 5) || pick.y || pick.x;
+    if (!pick.e) pick.e = anyOf(fl, 4);
+    // double tap: a choice to step through, else a switch, else a colour wheel
+    const longs = ins.filter(i => i.TYPE === 'long' && Array.isArray(i.VALUES) && i.VALUES.length > 1 && !PM_LOOK_SKIP.test(i.NAME));
+    const bools = ins.filter(i => i.TYPE === 'bool' && !/audio|react|invert|transparent|bg|background|tex|^use|show|debug|mirror|flip|pause|freeze|reset/i.test(i.NAME));
+    const hue = ins.find(i => i.TYPE === 'float' && !bound.has(i.NAME) && /^(hueshift|hue|paletteshift|huebase|palamount)$/i.test(i.NAME) && i !== pick.x && i !== pick.y && i !== pick.pinch && i !== pick.e);
+    pick.look = longs.find(i => PM_LOOK.test(i.NAME)) || hue || longs[0] || bools[0] || null;
+    // What the person chose in Controls wins over the automatic pick
+    pick.auto = { x: pick.x, y: pick.y, pinch: pick.pinch, e: pick.e, look: pick.look, pt: pick.pt };
+    const ov = _pmSaved()[_pmKey(layer)];
+    if (ov) for (const slot of ['x', 'y', 'pinch', 'e', 'look']) {
+      if (!(slot in ov)) continue;
+      const inp = ov[slot] ? ins.find(i => i.NAME === ov[slot]) : null;
+      if (ov[slot] && !inp) continue;                         // control no longer exists
+      if ((slot === 'x' || slot === 'y') && inp && inp.TYPE === 'point2D') { pick.pt = inp; pick.x = pick.y = null; continue; }
+      if (slot === 'x' || slot === 'y') pick.pt = null;
+      pick[slot] = inp;
+    }
+    const vals = layer.inputValues || {};
+    for (const i of [pick.x, pick.y, pick.pinch, pick.pt, pick.look]) if (i && i.NAME in vals) pick.home[i.NAME] = Array.isArray(vals[i.NAME]) ? vals[i.NAME].slice() : vals[i.NAME];
+    layer._pmPick = pick;
+    if (layer.id === 'shader') _pmPanel(layer, pick);
+    return pick;
+  }
+  // --- Controls panel: choose what each gesture drives, per shader (remembered) ---
+  const _pmKey = (layer) => (layer.manifestEntry && layer.manifestEntry.file) || 'custom';
+  function _pmSaved() { try { return JSON.parse(localStorage.getItem('sc3-touchmap') || '{}'); } catch (e) { return {}; } }
+  function _pmSave(layer, slot, name) {
+    const all = _pmSaved(), k = _pmKey(layer);
+    if (slot === null) delete all[k]; else { all[k] = all[k] || {}; all[k][slot] = name; }
+    try { localStorage.setItem('sc3-touchmap', JSON.stringify(all)); } catch (e) {}
+    layer._pmProg = null;                                    // pick again with the new choice
+    _pmPick(layer);
+  }
+  function _pmPanel(layer, pick) {
+    const host = document.getElementById('touch-map-panel');
+    if (!host) return;
+    host.innerHTML = '';
+    const note = (t) => { const d = document.createElement('div'); d.className = 'tm-note'; d.textContent = t; host.appendChild(d); };
+    if (!layer || layer._fluidActive) { note('Fluid: every finger stirs its own stream. Tap for a burst.'); return; }
+    if (!pick) { note('Load a shader to map its controls to touch.'); return; }
+    const ins = (layer.inputs || []).filter(i => i && i.NAME);
+    const knobs = ins.filter(i => i.TYPE === 'float' && typeof i.MIN === 'number' && typeof i.MAX === 'number' && i.MAX > i.MIN);
+    const pts = ins.filter(i => i.TYPE === 'point2D');
+    const looks = ins.filter(i => (i.TYPE === 'long' && Array.isArray(i.VALUES) && i.VALUES.length > 1) || i.TYPE === 'bool').concat(knobs);
+    const rows = [
+      ['x', 'Drag \u2194', pick.pt || pick.x, knobs.concat(pts)],
+      ['y', 'Drag \u2195', pick.pt ? null : pick.y, knobs],
+      ['pinch', 'Pinch / scroll', pick.pinch, knobs],
+      ['e', 'Move speed', pick.e, knobs],
+      ['look', 'Double tap', pick.look, looks],
+    ];
+    note(_trNative(layer) ? 'This shader also follows the pointer on its own. Choose what each gesture drives:' : 'Choose which of this shader\u2019s controls each gesture drives:');
+    for (const [slot, label, cur, opts] of rows) {
+      const row = document.createElement('div'); row.className = 'control-row';
+      const lab = document.createElement('label'); lab.textContent = label;
+      const sel = document.createElement('select'); sel.dataset.slot = slot;
+      const none = document.createElement('option'); none.value = ''; none.textContent = slot === 'y' && pick.pt ? '(follows the point above)' : 'None';
+      sel.appendChild(none);
+      for (const i of opts) { const o = document.createElement('option'); o.value = i.NAME; o.textContent = _pmLabel(i); sel.appendChild(o); }
+      sel.value = cur ? cur.NAME : '';
+      sel.addEventListener('change', () => _pmSave(layer, slot, sel.value));
+      row.appendChild(lab); row.appendChild(sel); host.appendChild(row);
+    }
+    note('Triple tap puts everything back to how the shader opened.');
+    const act = document.createElement('div'); act.className = 'tm-actions';
+    const auto = document.createElement('button'); auto.type = 'button'; auto.textContent = 'Auto-map';
+    auto.title = 'Let ShaderClaw pick the controls for this shader';
+    auto.addEventListener('click', () => _pmSave(layer, null));
+    act.appendChild(auto); host.appendChild(act);
+  }
+  // The fluid has no controls to pick: say so when it is the one showing
+  setInterval(() => {
+    const l = getLayer('shader'), host = document.getElementById('touch-map-panel');
+    if (!l || !host) return;
+    const fluid = !!l._fluidActive;
+    if (fluid !== host._fluid) { host._fluid = fluid; if (fluid) _pmPanel(l, null); else { l._pmProg = null; } }
+  }, 600);
+  window._sc3Finger = (kind, id, x, y) => { _touchSeen = true; _lqFinger(kind, id, x, y); };
+  window._sc3Vals = () => { const l = getLayer('shader'); return JSON.parse(JSON.stringify(l.inputValues || {})); };
+  window._sc3Pick = () => { const p = _pmPick(getLayer('shader')); const n = (i) => i ? i.NAME : null; return p && { x: n(p.x), y: n(p.y), pinch: n(p.pinch), e: n(p.e), pt: n(p.pt), look: n(p.look), native: _trNative(getLayer('shader')), energy: _lq.energy }; };
+  // Move a control and keep the Edit panel's slider in step
+  function _pmSet(layer, inp, v) {
+    const vals = layer.inputValues; if (!vals) return;
+    vals[inp.NAME] = v;
+    if (document.body.classList.contains('viewing')) return;
+    const row = document.querySelector('.layer-params[data-layer="' + layer.id + '"] .control-row[data-name="' + inp.NAME + '"]');
+    if (!row) return;
+    if (typeof v === 'number') row.querySelectorAll('input[type=range], input[type=number], select').forEach(el => { el.value = v; });
+    else if (typeof v === 'boolean') row.querySelectorAll('input[type=checkbox]').forEach(el => { el.checked = v; });
+    else if (Array.isArray(v)) row.querySelectorAll('input[type=range]').forEach((el, i) => { if (i < v.length) el.value = v[i]; });
+  }
+  // Turn a knob. At the end of its travel it comes back the other way (and keeps going that
+  // way until the next touch), so a drag always does something.
+  const _pmDir = {};
+  const _pmTurn = (inp, cur, amount) => {
+    const r = inp.MAX - inp.MIN;
+    let v = cur + amount * (_pmDir[inp.NAME] || 1) * r;
+    for (let i = 0; i < 4 && (v > inp.MAX || v < inp.MIN); i++) {
+      v = v > inp.MAX ? 2 * inp.MAX - v : 2 * inp.MIN - v;
+      _pmDir[inp.NAME] = -(_pmDir[inp.NAME] || 1);
+    }
+    return Math.max(inp.MIN, Math.min(inp.MAX, v));
+  };
+  function _pmTaps(n) {
+    const layer = getLayer('shader');
+    if (!layer || !layer.program || !layer.inputValues || layer._fluidActive || layer._shadertoyActive) return;
+    const pick = _pmPick(layer), vals = layer.inputValues;
+    if (!pick) return;
+    if (n >= 3) {
+      for (const name in pick.home) { const inp = (layer.inputs || []).find(i => i.NAME === name); if (inp) _pmSet(layer, inp, Array.isArray(pick.home[name]) ? pick.home[name].slice() : pick.home[name]); }
+      _lqChip('Reset');
+      return;
+    }
+    const L = pick.look;
+    if (!L) { _lq.energy = 1; return; }
+    if (L.TYPE === 'long') {
+      const i = L.VALUES.indexOf(vals[L.NAME]);
+      const j = (i + 1) % L.VALUES.length;
+      _pmSet(layer, L, L.VALUES[j]);
+      _lqChip(_pmLabel(L) + ': ' + ((L.LABELS && L.LABELS[j]) || L.VALUES[j]));
+    } else if (L.TYPE === 'bool') {
+      _pmSet(layer, L, !vals[L.NAME]);
+      _lqChip(_pmLabel(L) + ': ' + (vals[L.NAME] ? 'on' : 'off'));
+    } else {
+      const r = L.MAX - L.MIN; let v = vals[L.NAME] + r * 0.23; if (v > L.MAX) v -= r;
+      _pmSet(layer, L, v);
+      _lqChip(_pmLabel(L));
+    }
+    _lq.energy = Math.max(_lq.energy, 0.8);
+  }
+  // Turn the knobs as the fingers move. Runs on the touch events themselves, not once a
+  // frame, so a heavy shader that draws slowly still follows the hand.
+  function _pmGesture() {
+    const layer = getLayer('shader');
+    if (!layer || !layer.program || layer._fluidActive || layer._shadertoyActive) return;
+    const pick = _pmPick(layer), vals = layer.inputValues;
+    if (pick && vals && _lq.count > 0) {
+      const ids = Object.keys(_lq.fingers);
+      if (ids.length >= 2) {
+        const f = _lq.fingers[ids[0]], g = _lq.fingers[ids[1]];
+        const d = Math.hypot(f.x - g.x, f.y - g.y);
+        if (_lq.pinchD > 0.01 && d > 0.01 && pick.pinch && typeof vals[pick.pinch.NAME] === 'number') {
+          const amt = Math.log2(d / _lq.pinchD) * 0.55;
+          if (Math.abs(amt) > 0.0005) { _pmSet(layer, pick.pinch, _pmTurn(pick.pinch, vals[pick.pinch.NAME], amt)); _lqChip('Pinch: ' + _pmLabel(pick.pinch)); }
+        }
+        _lq.pinchD = d;
+        f.kx = f.x; f.ky = f.y; g.kx = g.x; g.ky = g.y;
+      } else {
+        const f = _lq.fingers[ids[0]];
+        if (!f.turning && Math.hypot(f.x - f.sx, f.y - f.sy) > 0.025) {
+          f.turning = true; f.kx = f.x; f.ky = f.y;
+          const lx = pick.pt ? _pmLabel(pick.pt) : _pmLabel(pick.x), ly = pick.pt ? '' : _pmLabel(pick.y);
+          _lqChip([lx && ('↔ ' + lx), ly && ('↕ ' + ly)].filter(Boolean).join('    '));
+        }
+        if (f.turning) {
+          const dx = f.x - f.kx, dy = f.y - f.ky; f.kx = f.x; f.ky = f.y;
+          if (pick.pt && Array.isArray(vals[pick.pt.NAME])) {
+            const b = vals[pick.pt.NAME], mn = pick.pt.MIN || [-1, -1], mx = pick.pt.MAX || [1, 1];
+            _pmSet(layer, pick.pt, [Math.max(mn[0], Math.min(mx[0], b[0] + dx * (mx[0] - mn[0]))), Math.max(mn[1], Math.min(mx[1], b[1] + dy * (mx[1] - mn[1])))]);
+          }
+          if (pick.x && dx && typeof vals[pick.x.NAME] === 'number') _pmSet(layer, pick.x, _pmTurn(pick.x, vals[pick.x.NAME], dx * 0.85));
+          if (pick.y && dy && typeof vals[pick.y.NAME] === 'number') _pmSet(layer, pick.y, _pmTurn(pick.y, vals[pick.y.NAME], dy * 0.85));
+        }
+      }
+    }
+  }
+  // Lend the shader the movement energy for this one render.
+  // Returns what to put back afterwards.
+  function _pmApply(layer) {
+    const pick = _pmPick(layer), vals = layer.inputValues;
+    const E = _lq.energy, H = _lq.hold;
+    if (E < 0.002 && H < 0.01) return null;
+    const undo = { vals, saved: [], audio: [audioLevel, audioBass, audioMid, audioHigh] };
+    // movement in place of sound: speed is the beat, where you are colours it
+    const px = _lq.mouse[0], py = _lq.mouse[1];
+    audioBass = Math.max(audioBass, E);
+    audioLevel = Math.max(audioLevel, Math.min(1, E * 0.8 + H * 0.25));
+    audioMid = Math.max(audioMid, E * (0.35 + 0.65 * px) + H * 0.12);
+    audioHigh = Math.max(audioHigh, E * (0.3 + 0.7 * py) + H * 0.1);
+    const pe = pick && pick.e;
+    if (pe && vals && typeof vals[pe.NAME] === 'number' && E > 0.002) {
+      const base = vals[pe.NAME], up = pe.MAX - base, dn = base - pe.MIN, span = 0.34 * (pe.MAX - pe.MIN);
+      undo.saved.push([pe.NAME, base]);
+      vals[pe.NAME] = up >= dn * 0.5 ? Math.min(pe.MAX, base + E * span) : Math.max(pe.MIN, base - E * span);
+    }
+    return undo;
+  }
+  function _pmRestore(u) {
+    for (const [k, v] of u.saved) u.vals[k] = v;
+    audioLevel = u.audio[0]; audioBass = u.audio[1]; audioMid = u.audio[2]; audioHigh = u.audio[3];
+  }
+
   function _blendTransitionSnapshot(gl, layer, alpha) {
     if (!layer._transitionTex || !layer.fbo || alpha <= 0) return;
     const prog = _getBlitProg(gl);
@@ -395,84 +854,74 @@
   // Shader complexity precheck — estimate GPU cost before compilation
   // Returns { ok, warning } where warning is a string if shader is risky
   function checkShaderComplexity(source) {
-    // Strip comments to avoid false matches
-    const stripped = source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-
-    // Extract all for-loop iteration bounds
-    // Matches: for (int i = 0; i < 8; i++) or for (int i = -6; i <= 6; i++)
-    const loopBounds = [];
-    const loopRegex = /\bfor\s*\(\s*\w+\s+\w+\s*=\s*(-?\d+)\s*;\s*\w+\s*[<>=!]+\s*(-?\d+)\s*;/g;
-    let m;
-    while ((m = loopRegex.exec(stripped)) !== null) {
-      const lo = parseInt(m[1]);
-      const hi = parseInt(m[2]);
-      loopBounds.push(Math.abs(hi - lo) + 1);
-    }
-
-    // Count texture reads in the source
-    const texReads = (stripped.match(/\btexture2D\s*\(/g) || []).length;
-
-    // Track nesting: use brace depth to find which loops are nested inside others
-    // Build a stack of loop scopes
-    const lines = stripped.split('\n');
-    let braceDepth = 0;
-    let loopStack = []; // depths where loops start
-    let maxNest = 0;
-    let loopIdx = 0;
-    const nestedGroups = []; // arrays of loop bounds that are nested together
-    let currentGroup = [];
-
-    for (const line of lines) {
-      if (/\bfor\s*\(/.test(line)) {
-        loopStack.push(braceDepth);
-        currentGroup.push(loopBounds[loopIdx] || 10);
-        loopIdx++;
-        maxNest = Math.max(maxNest, loopStack.length);
+    // Estimate per-pixel cost from loop structure. Parses real statement
+    // structure (brace-less `for (...) stmt;` bodies included) so loops that
+    // merely follow each other are not mistaken for nested ones.
+    const s = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ');
+    const consts = {};
+    s.replace(/#define\s+(\w+)\s+\(?\s*(-?\d+)\s*\)?\s*$/gm, (_, k, v) => { consts[k] = parseInt(v, 10); });
+    s.replace(/const\s+int\s+(\w+)\s*=\s*(-?\d+)\s*;/g, (_, k, v) => { consts[k] = parseInt(v, 10); });
+    const num = (t) => { t = (t || '').trim().replace(/^\(|\)$/g, ''); if (/^-?\d+(\.\d*)?$/.test(t)) return parseFloat(t); return t in consts ? consts[t] : null; };
+    const TEX = /\b(texture2D|texture2DLod|texture|IMG_PIXEL|IMG_NORM_PIXEL|IMG_THIS_PIXEL|IMG_THIS_NORM_PIXEL)\s*\(/g;
+    const texIn = (a, b) => (s.slice(a, b).match(TEX) || []).length;
+    const match = (i, open, close) => { let d = 0; for (; i < s.length; i++) { if (s[i] === open) d++; else if (s[i] === close && --d === 0) return i; } return s.length - 1; };
+    const skipWs = (i) => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
+    // End index (exclusive) of the statement starting at i
+    function stmtEnd(i) {
+      i = skipWs(i);
+      if (s[i] === '{') return match(i, '{', '}') + 1;
+      const kw = /^(for|while|if)\s*\(/.exec(s.slice(i, i + 8));
+      if (kw) {
+        const p = match(s.indexOf('(', i), '(', ')');
+        let e = stmtEnd(p + 1);
+        if (kw[1] === 'if') { const j = skipWs(e); if (/^else\b/.test(s.slice(j, j + 5))) e = stmtEnd(j + 4); }
+        return e;
       }
-      for (const ch of line) {
-        if (ch === '{') braceDepth++;
-        if (ch === '}') {
-          braceDepth--;
-          // Check if a loop scope ended
-          if (loopStack.length > 0 && braceDepth <= loopStack[loopStack.length - 1]) {
-            loopStack.pop();
-            if (loopStack.length === 0 && currentGroup.length > 0) {
-              nestedGroups.push([...currentGroup]);
-              currentGroup = [];
-            }
-          }
-        }
+      const semi = s.indexOf(';', i);
+      return semi < 0 ? s.length : semi + 1;
+    }
+    let maxDepth = 0;
+    // Returns { tex, iters } for range [a,b)
+    function cost(a, b, depth) {
+      let tex = 0, iters = 1, i = a, last = a;
+      const re = /\bfor\s*\(/g;
+      re.lastIndex = a;
+      let m;
+      while ((m = re.exec(s)) && m.index < b) {
+        tex += texIn(last, m.index);
+        const po = s.indexOf('(', m.index), pc = match(po, '(', ')');
+        const head = s.slice(po + 1, pc).split(';');
+        let bound = 10;
+        const init = /=\s*([^,]+)$/.exec(head[0] || '');
+        const cond = /[<>]=?\s*(.+)$/.exec(head[1] || '');
+        const lo = init ? num(init[1]) : null, hi = cond ? num(cond[1]) : null;
+        if (lo !== null && hi !== null) bound = Math.abs(hi - lo) + (/[<>]=/.test(head[1]) ? 1 : 0);
+        bound = Math.max(1, Math.min(bound, 4096));
+        const be = stmtEnd(pc + 1);
+        maxDepth = Math.max(maxDepth, depth + 1);
+        const inner = cost(pc + 1, be, depth + 1);
+        tex += bound * inner.tex;
+        iters += bound * inner.iters;
+        last = be; re.lastIndex = be;
       }
+      tex += texIn(last, b);
+      return { tex, iters };
     }
-    if (currentGroup.length > 0) nestedGroups.push(currentGroup);
-
-    // Worst-case ops: for each nested group, multiply the bounds together, then multiply by texture reads
-    let worstGroupOps = 0;
-    for (const group of nestedGroups) {
-      let ops = 1;
-      for (const bound of group) ops *= bound;
-      ops *= Math.max(texReads, 1);
-      worstGroupOps = Math.max(worstGroupOps, ops);
+    const c = cost(0, s.length, 0);
+    // Texture fetches per pixel are what has actually hung GPUs (oil-paint
+    // style kernels); pure ALU loops (raymarchers, fbm) are only warned about.
+    if (c.tex > 1000) {
+      return { ok: false, warning: 'BLOCKED: Shader estimated at ~' + Math.round(c.tex).toLocaleString() + ' texture reads/pixel. This will likely crash the GPU. Reduce loop counts or nesting.' };
     }
-
-    // Also check total iterations across all loops (for shaders with many separate loops)
-    const totalIter = loopBounds.reduce((a, b) => a + b, 0);
-
-    // Thresholds calibrated from real crashes:
-    // Old oil paint killer: 8 * 9 * ~4 texReads = 288 ops/pixel → GPU timeout at 1080p
-    // Triple nested: 8 * 9 * 20 * 1 = 1440 → guaranteed crash
-    // Safe Kuwahara: 13 * 13 * 1 = 169 → fine
-    // Safe Voronoi: 9 * 1 = 9 → fine
-    if (worstGroupOps > 800) {
-      return { ok: false, warning: 'BLOCKED: Shader estimated at ~' + worstGroupOps.toLocaleString() + ' ops/pixel (nested loops x texture reads). This will crash the GPU. Reduce loop counts or nesting.' };
-    }
-    if (worstGroupOps > 300) {
-      return { ok: true, warning: 'WARNING: Heavy shader (~' + worstGroupOps.toLocaleString() + ' ops/pixel). May cause stuttering on some GPUs.' };
-    }
-    if (maxNest >= 3) {
-      return { ok: false, warning: 'BLOCKED: Triple-nested loops detected (depth ' + maxNest + '). This will likely crash the GPU.' };
+    if (c.tex > 300 || c.iters > 20000) {
+      return { ok: true, warning: 'WARNING: Heavy shader (~' + Math.round(c.tex).toLocaleString() + ' texture reads, ~' + Math.round(c.iters).toLocaleString() + ' loop iterations per pixel). May stutter on some GPUs.' };
     }
     return { ok: true, warning: null };
+  }
+
+  function _stripCharData(frag, source) {
+    if (!/\b(fontAtlasTex|useFontAtlas)\b/.test(source)) return frag;
+    return frag.replace(/vec2 charData\(int ch\)\s*\{[\s\S]*?\n\}/, 'vec2 charData(int ch) { return vec2(0.0); }');
   }
 
   function compileToLayer(layerId, source, _precompiledProg) {
@@ -510,11 +959,9 @@
 
     const { frag, parsed, headerLineCount } = buildFragmentShader(source);
     isfRenderer._headerLines = headerLineCount;
-    // Optimize: strip charData() if-chain since we always use font atlas texture
-    const optimizedFrag = frag.replace(
-      /vec2 charData\(int ch\)\s*\{[\s\S]*?\n\}/,
-      'vec2 charData(int ch) { return vec2(0.0); }'
-    );
+    // Optimize: strip charData() if-chain — but only for shaders that draw from
+    // the font atlas. Shaders with their own bitmap font (no atlas) need it.
+    const optimizedFrag = _stripCharData(frag, source);
     const result = _precompiledProg
       ? isfRenderer.compileForLayer(layer, null, null, _precompiledProg)
       : isfRenderer.compileForLayer(layer, VERT_SHADER, optimizedFrag);
@@ -640,6 +1087,7 @@
         layer.passes.forEach(p => { if (p.ppFBO) isfRenderer.destroyPingPongFBO(p.ppFBO); });
         layer.passes = null;
       }
+      layer._frameBase = isfRenderer.frameIndex; // fresh buffers → FRAMEINDEX restarts so the shader seeds them
       const passes = parsed.meta && Array.isArray(parsed.meta.PASSES) ? parsed.meta.PASSES : null;
       if (passes && passes.length > 0) {
         layer.passes = passes.map(p => {
@@ -710,8 +1158,19 @@
   // --- Load ISF shader file into a specific layer ---
   async function loadShaderToLayer(layerId, folder, file) {
     try {
-      const r = await fetch((folder || 'shaders') + '/' + file);
-      const src = await r.text();
+      // A dropped request must not cost a shader: retry twice before giving up
+      let src = null, lastErr = null;
+      for (let attempt = 0; attempt < 3 && src === null; attempt++) {
+        try {
+          const r = await fetch((folder || 'shaders') + '/' + file);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          src = await r.text();
+        } catch (fe) {
+          lastErr = fe;
+          await new Promise(res => setTimeout(res, 350 * (attempt + 1)));
+        }
+      }
+      if (src === null) throw lastErr || new Error('fetch failed');
 
       const layer = getLayer(layerId);
 
@@ -734,10 +1193,7 @@
 
         // Parse ISF and build fragment shader (CPU-only, fast)
         const { frag, parsed, headerLineCount } = buildFragmentShader(src);
-        const optimizedFrag = frag.replace(
-          /vec2 charData\(int ch\)\s*\{[\s\S]*?\n\}/,
-          'vec2 charData(int ch) { return vec2(0.0); }'
-        );
+        const optimizedFrag = _stripCharData(frag, src);
 
         // Start async GPU compilation
         const handle = isfRenderer.startAsyncCompile(VERT_SHADER, optimizedFrag);
@@ -760,7 +1216,10 @@
         errorBar.textContent = '';
         errorBar.classList.remove('show');
         lastErrors = null;
+        const xl = getLayer(layerId);
+        if (xl && xl._xfFromFluid) { xl._transitionStart = performance.now(); _xfBegin(xl); }
       }
+      { const xl = getLayer(layerId); if (xl) xl._xfFromFluid = false; }
       return result;
     } catch (e) {
       errorBar.textContent = 'Failed to load: ' + file;
@@ -1221,12 +1680,16 @@
 
       // Fluid simulation special case
       if (file === '__fluid__') {
+        const hadPicture = layer && layer.program && layer.fbo;
+        if (hadPicture) _snapshotLayerFBO(gl, layer);
         // Deactivate any ISF shader on this layer
         if (layer) layer.program = null;
         activateFluidOnLayer(layerId);
+        if (hadPicture) { layer._transitionStart = performance.now(); _xfBegin(layer); }
         return;
       }
-      // Switching away from fluid/shadertoy — deactivate if was active
+      // Switching away from fluid/shadertoy — keep its last frame to dissolve from
+      if (layer && layer._fluidActive && layer.fbo) { _snapshotLayerFBO(gl, layer); layer._xfFromFluid = true; }
       if (layer && layer._fluidActive) deactivateFluid(layerId);
       if (layer && layer._shadertoyActive) deactivateShadertoy(layerId);
 
@@ -2385,7 +2848,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   let gestureEnabled = false;
   let handAsMouseEnabled = false;
   let btOverlayEnabled = false;
-  const mpModeState = { hand: true, face: false, pose: false, segment: false };
+  // "Body Tracking" tracks hands AND body pose by default — pose drives the
+  // arm-angle signals (leftArmAngle/rightArmAngle/bodyLean/shoulderWidth) that
+  // power arm-driven shaders. Without pose on, those signals never update.
+  const mpModeState = { hand: true, face: false, pose: true, segment: false };
 
   // === Skeleton Overlay: landmark drawing constants ===
   const HAND_CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
@@ -2394,7 +2860,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   const FACE_JAWLINE = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109,10];
 
   function drawLandmarkOverlay(ctx, w, h) {
-    const _sx = (lm) => lm.x * w;
+    const _sx = (lm) => (1.0 - lm.x) * w; // mirror X to match selfie-view (shader uses 1.0-x too)
     const _sy = (lm) => (1.0 - lm.y) * h;
 
     // Hand skeleton
@@ -2624,7 +3090,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       if (!layer.inputs || layer.inputs.length === 0) continue;
       for (const inp of layer.inputs) {
         if (inp.TYPE !== 'float' && inp.TYPE !== 'long') continue;
-        html += `<div class="mp-picker-list-item" data-layer="${layer.id}" data-param="${inp.NAME}">${layer.id}/${inp.LABEL || inp.NAME}</div>`;
+        html += `<div class="mp-picker-list-item" data-layer="${layer.id}" data-param="${inp.NAME}">${layer.id}/${paramDisplayLabel(inp)}</div>`;
       }
     }
     html += '</div>';
@@ -2693,7 +3159,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       if (!layer.inputs || layer.inputs.length === 0) continue;
       for (const inp of layer.inputs) {
         if (inp.TYPE !== 'float' && inp.TYPE !== 'long') continue;
-        html += `<div class="mp-picker-list-item" data-layer="${layer.id}" data-param="${inp.NAME}">${layer.id}/${inp.LABEL || inp.NAME}</div>`;
+        html += `<div class="mp-picker-list-item" data-layer="${layer.id}" data-param="${inp.NAME}">${layer.id}/${paramDisplayLabel(inp)}</div>`;
       }
     }
     html += '</div>';
@@ -2894,7 +3360,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         document.getElementById('cam-webcam-btn').classList.add('active');
         const cd = document.getElementById('camera-detail');
         if (cd) cd.classList.add('visible');
-      } catch (e) { console.warn('Webcam needed for MediaPipe:', e.message); return; }
+      } catch (e) {
+        console.warn('Webcam needed for MediaPipe:', e.message);
+        errorBar.textContent = 'Camera needed for Body Tracking: ' + e.message;
+        errorBar.classList.add('show');
+        return;
+      }
     }
     try {
       await mediaPipeMgr.init(mpModeState);
@@ -2915,6 +3386,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       renderLinksDashboard();
     } catch (e) {
       console.warn('MediaPipe init failed:', e.message);
+      errorBar.textContent = 'Body Tracking failed to start: ' + e.message;
+      errorBar.classList.add('show');
     }
   }
 
@@ -4188,7 +4661,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     propsResizeHandle.addEventListener('pointermove', (e) => {
       if (!propsResizing) return;
       const gap = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sc-panel-gap')) || 8;
-      const w = Math.max(200, Math.min(600, window.innerWidth - e.clientX - gap));
+      const maxW = Math.min(window.innerWidth * 0.4, Math.max(600, window.innerWidth * 0.2));
+      const w = Math.max(200, Math.min(maxW, window.innerWidth - e.clientX - gap));
       propsPanel.style.width = w + 'px';
     });
     propsResizeHandle.addEventListener('pointerup', () => {
@@ -4212,7 +4686,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   });
   resizeHandle.addEventListener('pointermove', (e) => {
     if (!resizing) return;
-    const w = Math.max(200, Math.min(600, window.innerWidth - e.clientX));
+    const maxW2 = Math.min(window.innerWidth * 0.4, Math.max(600, window.innerWidth * 0.2));
+    const w = Math.max(200, Math.min(maxW2, window.innerWidth - e.clientX));
     appEl.style.gridTemplateColumns = '1fr 5px ' + w + 'px';
   });
   resizeHandle.addEventListener('pointerup', () => {
@@ -4678,9 +5153,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     exportAction(tile.dataset.action);
     exportHub.classList.remove('show');
   });
-  // Close on outside click
-  document.addEventListener('click', (e) => {
-    if (exportHub.classList.contains('show') && !exportHub.contains(e.target) && e.target.id !== 'export-hub-btn') {
+  // Close on outside press — pointerdown, not click: the canvas cancels
+  // touchstart (preventDefault), which suppresses synthetic clicks on mobile
+  document.addEventListener('pointerdown', (e) => {
+    if (exportHub.classList.contains('show') && !exportHub.contains(e.target) &&
+        e.target.id !== 'export-hub-btn' && !e.target.closest('#export-hub-btn')) {
       exportHub.classList.remove('show');
     }
   });
@@ -4720,11 +5197,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       if (q && !item.title.toLowerCase().includes(q) && !(item.description || '').toLowerCase().includes(q)) return;
       const cats = item.categories || [];
       if (cats.includes('Text')) {
-        if (!categories['Text'].find(x => x.id === item.id)) categories['Text'].push(item);
+        if (!categories['Text'].find(x => x.file === item.file)) categories['Text'].push(item);
       } else if (cats.includes('3D') || item.type === 'scene') {
-        if (!categories['3D'].find(x => x.id === item.id)) categories['3D'].push(item);
+        if (!categories['3D'].find(x => x.file === item.file)) categories['3D'].push(item);
       } else {
-        if (!categories['VFX'].find(x => x.id === item.id)) categories['VFX'].push(item);
+        if (!categories['VFX'].find(x => x.file === item.file)) categories['VFX'].push(item);
       }
     });
 
@@ -5621,6 +6098,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       layer.textures = {};
       const imageInputs = (layer.inputs || []).filter(inp => inp.TYPE === 'image');
       imageInputs.forEach((inp, i) => {
+        if (inp._imported) {
+          layer.textures[inp.NAME] = importedTexture(isfRenderer.gl, inp._imported);
+          return;
+        }
         let selectedId = layer.inputValues[inp.NAME];
 
         // Layer-to-layer texture piping: use FBO/sceneTexture directly
@@ -5631,7 +6112,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
           } else {
             const src = layers.find(l => l.id === srcId);
             if (src && src.fbo) {
-              layer.textures[inp.NAME] = { glTexture: src.fbo.texture, isVideo: false, element: null, flipH: false, flipV: false };
+              layer.textures[inp.NAME] = { glTexture: src.fbo.texture, isVideo: false, element: null, flipH: false, flipV: false, width: src.fbo.width, height: src.fbo.height };
             }
           }
           return;
@@ -5657,7 +6138,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
           // Bind default 1x1 black texture to prevent unbound sampler errors
           layer.textures[inp.NAME] = {
             glTexture: isfRenderer._defaultTex,
-            isVideo: false, element: null, flipH: false, flipV: false,
+            isVideo: false, element: null, flipH: false, flipV: false, _placeholder: true,
           };
         }
       });
@@ -5801,10 +6282,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         audioAnalyser = audioCtx.createAnalyser();
-        audioAnalyser.fftSize = 256;
+        audioAnalyser.fftSize = 2048; // 1024 bins — real sub/air resolution (EaselAudio)
         audioAnalyser.smoothingTimeConstant = 0.8;
         audioAnalyser.connect(audioCtx.destination);
-        audioDataArray = new Uint8Array(audioAnalyser.frequencyBinCount); // 128 bins
+        audioDataArray = new Uint8Array(audioAnalyser.frequencyBinCount); // 1024 bins
       }
 
       // Disconnect previous audio source (file or mic)
@@ -6003,7 +6484,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (!audioCtx) {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       audioAnalyser = audioCtx.createAnalyser();
-      audioAnalyser.fftSize = 256;
+      audioAnalyser.fftSize = 2048; // 1024 bins — real sub/air resolution (EaselAudio)
       audioAnalyser.smoothingTimeConstant = 0.8;
       audioAnalyser.connect(audioCtx.destination);
       audioDataArray = new Uint8Array(audioAnalyser.frequencyBinCount);
@@ -6509,43 +6990,57 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   // Build layer index map (must happen before compositionLoop is called)
   for (let li = 0; li < layers.length; li++) _layerMap[layers[li].id] = layers[li];
 
+  const START_WITH_FLUID = true;
   (async function loadDefaults() {
     dbg('loadDefaults: fetching...');
 
-    // Default shader: metamorphosis
-    const _defaultShader = manifest.find(m => m.file === 'metamorphosis.fs') || otherShaders[0] || null;
+    // Featured auto-open: a different shader greets you on every launch.
+    // Pool = visible generator shaders (safe to render with no media inputs).
+    const _pool = manifest.filter(m =>
+      !m.hidden && /\.fs$/.test(m.file || '') &&
+      (m.folder || 'shaders') === 'shaders' &&
+      !(m.categories || []).includes('Text') &&
+      (m.type === 'generator' || (m.categories || []).includes('Generator'))
+    );
+    const _defaultShader = (_pool.length ? _pool[Math.floor(Math.random() * _pool.length)] : null)
+      || manifest.find(m => m.file === 'metamorphosis.fs') || otherShaders[0] || null;
     const _randomFile = _defaultShader ? (_defaultShader.folder || 'shaders') + '/' + _defaultShader.file : 'shaders/metamorphosis.fs';
     dbg('default shader: ' + (_defaultShader ? _defaultShader.file : 'metamorphosis.fs'));
 
     const [textSrc, sceneSrc, shaderSrc] = await Promise.all([
       fetch('shaders/text_typewriter.fs').then(r => r.text()),
       fetch('scenes/spinning_cube.scene.js').then(r => r.text()),
-      fetch(_randomFile).then(r => r.text()).catch(() => null),
+      START_WITH_FLUID ? Promise.resolve(null) : fetch(_randomFile).then(r => r.text()).catch(() => null),
     ]);
 
     // Yield frames between each heavy GPU operation to prevent context loss
     await yieldFrame();
 
-    // 1. Shader layer FIRST — default to Fluid Simulation
-    try {
-      activateFluidOnLayer('shader');
-      const sel = document.querySelector('.layer-shader-select[data-layer="shader"]');
-      if (sel) sel.value = '__fluid__';
-      dbg('shader: Fluid Simulation activated');
-    } catch (e) {
-      console.error('fluid init exception, falling back to ISF shader:', e);
-      // Fallback to metamorphosis if fluid fails
-      try {
-        const src = shaderSrc || DEFAULT_SHADER;
-        const shaderResult = compileToLayer('shader', src);
-        if (shaderResult && shaderResult.ok) {
-          if (shaderSrc && _defaultShader) {
-            getLayer('shader').manifestEntry = _defaultShader;
-            const sel = document.querySelector('.layer-shader-select[data-layer="shader"]');
-            if (sel) sel.value = _defaultShader.file;
-          }
-          if (focusedLayerId === 'shader') editor.setValue(src);
+    // 1. Shader layer FIRST — auto-open the featured shader, fluid as fallback
+    // The site opens on Fluid Simulation — the most touchable thing in the pack.
+    let _shaderLoaded = false;
+    if (!START_WITH_FLUID) try {
+      const src = shaderSrc || DEFAULT_SHADER;
+      const shaderResult = compileToLayer('shader', src);
+      if (shaderResult && shaderResult.ok) {
+        _shaderLoaded = true;
+        if (shaderSrc && _defaultShader) {
+          getLayer('shader').manifestEntry = _defaultShader;
+          const sel = document.querySelector('.layer-shader-select[data-layer="shader"]');
+          if (sel) sel.value = _defaultShader.file;
         }
+        if (focusedLayerId === 'shader') editor.setValue(src);
+        dbg('shader: auto-opened ' + (_defaultShader ? _defaultShader.file : 'default'));
+      }
+    } catch (e) {
+      console.error('featured shader exception, falling back to fluid:', e);
+    }
+    if (!_shaderLoaded) {
+      try {
+        activateFluidOnLayer('shader');
+        const sel = document.querySelector('.layer-shader-select[data-layer="shader"]');
+        if (sel) sel.value = '__fluid__';
+        dbg('shader: Fluid Simulation activated (fallback)');
       } catch (e2) {
         errorBar.textContent = 'Shader exception: ' + e2.message;
         errorBar.classList.add('show');
@@ -6662,6 +7157,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     sceneRenderer.resize();
     // Start composition loop now that everything is ready
     compositionLoop();
+    // Mark the auto-opened shader in the gallery
+    try { updateGalleryActiveStates(); } catch (e) {}
+    // Live data on by default: a clock feed gives every shader a real-time signal
+    try {
+      if (window._dataSources && window._dataSources.getSources && window._dataSources.getSources().length === 0) {
+        window._dataSources.addSource('clock');
+        dbg('data: clock feed started');
+      }
+    } catch (e) { dbg('clock feed: ' + e.message); }
     // Auto-hide debug overlay
     const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     setTimeout(() => { if (_dbg) _dbg.style.display = 'none'; }, isLocal ? 5000 : 0);
@@ -6672,7 +7176,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   });
 
   // Start loading deferred scripts (model loaders) in background after init
-  requestIdleCallback ? requestIdleCallback(() => loadDeferredScripts()) : setTimeout(() => loadDeferredScripts(), 2000);
+  // Safari has no requestIdleCallback: a bare reference threw here and stopped everything
+  // below from running, touch handlers included.
+  window.requestIdleCallback ? window.requestIdleCallback(() => loadDeferredScripts()) : setTimeout(() => loadDeferredScripts(), 2000);
 
   // ===== SC3 UI PATCHES =====
 
@@ -7013,7 +7519,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       return;
     }
     // 30fps cap on mobile to reduce GPU/battery load
-    if (_isMobileComp && timestamp - _lastCompTime < 33) {
+    // ...except while a finger is on the picture: then every frame counts.
+    if (_isMobileComp && timestamp - _lastCompTime < 33 && performance.now() - _lq.lastInput > 1200) {
       requestAnimationFrame(compositionLoop);
       return;
     }
@@ -7156,8 +7663,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         _snapshotLayerFBO(gl, layer);
         // Swap program immediately (GPU-only, fast) to keep rendering smooth
         isfRenderer.compileForLayer(layer, null, null, result.program);
-        // Start crossfade
+        layer._isfSource = pending.source;
+        // Start the transition (library transition on the beat, or the classic crossfade)
         layer._transitionStart = performance.now();
+        _xfBegin(layer);
         errorBar.textContent = '';
         errorBar.classList.remove('show');
         lastErrors = null;
@@ -7238,10 +7747,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
           shadertoyRenderer.update(isfRenderer.mousePos, isfRenderer.mouseDelta, isfRenderer.mouseDown);
           shadertoyRenderer.renderToFBO(layer.fbo);
         } else if (layer.program) {
+          const _pmUndo = layer.id === 'shader' ? _pmApply(layer) : null;
           isfRenderer.renderLayerToFBO(layer, mediaPipeMgr);
+          if (_pmUndo) _pmRestore(_pmUndo);
         }
         // Crossfade: blend old snapshot over new render with fading alpha
-        if (layer._transitionStart) {
+        if (layer._transitionStart && layer._xfName && _xfRender(gl, layer)) {
+          // library transition handled it this frame
+        } else if (layer._transitionStart) {
           const elapsed = performance.now() - layer._transitionStart;
           const t = Math.min(1, elapsed / TRANSITION_MS);
           if (t < 1) {
@@ -7257,6 +7770,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       }
     }
 
+    _trTrack();
     // Update mouse delta for this frame (NOTE: moved after render in old code,
     // but must run BEFORE render so fluid/paint shaders see current-frame delta)
     isfRenderer._lastMousePos[0] = isfRenderer.mousePos[0];
@@ -7322,6 +7836,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // 5. Compositor pass to screen
     isfRenderer.renderCompositor(layers, sceneTexture, canvasBg);
 
+    // 5b. Per-layer export for multi-GPU projection mapping
+    if (window._layerExportUpdate) {
+      window._layerExportUpdate(gl, layers);
+    }
+
     // 6. Projection window mirror
     if (projectionCtx && projectionWindow && !projectionWindow.closed) {
       projectionCtx.drawImage(glCanvas, 0, 0);
@@ -7345,20 +7864,62 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   });
   glCanvas.addEventListener('mousedown', () => { isfRenderer.mouseDown = 1; });
   glCanvas.addEventListener('mouseup', () => { isfRenderer.mouseDown = 0; });
+  // Mouse plays the same auto-map: click-drag turns the knobs, the wheel is the pinch,
+  // double / triple click are the taps.
+  const _mouseNorm = (e) => [Math.min(1, Math.max(0, (e.clientX - _glCanvasRect.left) / (_glCanvasRect.width || 1))),
+    Math.min(1, Math.max(0, 1.0 - (e.clientY - _glCanvasRect.top) / (_glCanvasRect.height || 1)))];
+  glCanvas.addEventListener('mousedown', (e) => { if (_touchSeen || e.button !== 0) return; const p = _mouseNorm(e); _lqFinger('down', 'mouse', p[0], p[1]); });
+  window.addEventListener('mousemove', (e) => { if (_lq.fingers.mouse) { const p = _mouseNorm(e); _lqFinger('move', 'mouse', p[0], p[1]); } });
+  window.addEventListener('mouseup', () => { if (_lq.fingers.mouse) _lqFinger('up', 'mouse'); });
+  glCanvas.addEventListener('wheel', (e) => {
+    const layer = getLayer('shader');
+    if (!layer || !layer.program || !layer.inputValues || layer._fluidActive || layer._shadertoyActive) return;
+    const pick = _pmPick(layer);
+    if (!pick || !pick.pinch || typeof layer.inputValues[pick.pinch.NAME] !== 'number') return;
+    e.preventDefault();
+    _pmSet(layer, pick.pinch, _pmTurn(pick.pinch, layer.inputValues[pick.pinch.NAME], -e.deltaY * 0.0012));
+    _lqChip('Scroll: ' + _pmLabel(pick.pinch));
+    _lq.lastInput = performance.now();
+  }, { passive: false });
 
   // Touch support for shader interaction (mobile)
   let _touchPinchDist = 0;
   let _touchCount = 0;
 
+  // Touch → normalized GL coords. Re-measure the canvas on every touch start:
+  // the cached rect goes stale on phones when the address bar collapses, the
+  // control sheet opens, or the page scrolls, which made touches land in the
+  // wrong place (or outside 0..1 so shaders ignored them).
+  const _touchNorm = (cx, cy) => {
+    const r = _glCanvasRect;
+    const w = r.width || 1, h = r.height || 1;
+    return [Math.min(1, Math.max(0, (cx - r.left) / w)), Math.min(1, Math.max(0, 1.0 - (cy - r.top) / h))];
+  };
+  // Fluid: each finger stirs on its own (the mouse path only knows one point)
+  const _fluidFingers = (e, fn) => {
+    _touchSeen = true;
+    const kind = fn === 'fingerDown' ? 'down' : fn === 'fingerMove' ? 'move' : 'up';
+    const fl = fluidRenderer && fluidRenderer.active;
+    for (const t of e.changedTouches) {
+      const p = _touchNorm(t.clientX, t.clientY);
+      _lqFinger(kind, t.identifier, p[0], p[1]);
+      if (fl) fluidRenderer[fn](t.identifier, p[0], p[1]);
+    }
+  };
   glCanvas.addEventListener('touchstart', (e) => {
     e.preventDefault(); // prevent scroll/zoom on canvas
+    _glCanvasRect = glCanvas.getBoundingClientRect();
+    _fluidFingers(e, 'fingerDown');
     _touchCount = e.touches.length;
     isfRenderer.mouseDown = 1;
-    // Single finger — update mousePos immediately on tap
+    // Single finger — jump mousePos to the finger. Also sync the "last" position
+    // so the jump isn't read as a huge one-frame drag by fluid/paint shaders.
     if (e.touches.length === 1) {
-      const touch = e.touches[0];
-      isfRenderer.mousePos[0] = (touch.clientX - _glCanvasRect.left) / _glCanvasRect.width;
-      isfRenderer.mousePos[1] = 1.0 - (touch.clientY - _glCanvasRect.top) / _glCanvasRect.height;
+      const p = _touchNorm(e.touches[0].clientX, e.touches[0].clientY);
+      isfRenderer.mousePos[0] = p[0];
+      isfRenderer.mousePos[1] = p[1];
+      isfRenderer._lastMousePos[0] = p[0];
+      isfRenderer._lastMousePos[1] = p[1];
     }
     // Two fingers — start pinch tracking
     if (e.touches.length >= 2) {
@@ -7372,14 +7933,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   glCanvas.addEventListener('touchmove', (e) => {
     e.preventDefault();
     _touchCount = e.touches.length;
+    _fluidFingers(e, 'fingerMove');
     if (e.touches.length === 1) {
       // Single finger drag — update mousePos directly (no smoothing)
       // so mouseDelta is accurate for fluid/paint shaders
-      const touch = e.touches[0];
-      const nx = (touch.clientX - _glCanvasRect.left) / _glCanvasRect.width;
-      const ny = 1.0 - (touch.clientY - _glCanvasRect.top) / _glCanvasRect.height;
-      isfRenderer.mousePos[0] = nx;
-      isfRenderer.mousePos[1] = ny;
+      const p = _touchNorm(e.touches[0].clientX, e.touches[0].clientY);
+      isfRenderer.mousePos[0] = p[0];
+      isfRenderer.mousePos[1] = p[1];
     } else if (e.touches.length >= 2) {
       // Two finger pinch — drive pinchHold and update mousePos to midpoint
       const t0 = e.touches[0], t1 = e.touches[1];
@@ -7397,14 +7957,30 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   }, { passive: false });
 
   glCanvas.addEventListener('touchend', (e) => {
+    e.preventDefault(); // no synthetic mouse/click after a canvas touch
     _touchCount = e.touches.length;
+    _fluidFingers(e, 'fingerUp');
     if (e.touches.length === 0) {
       isfRenderer.mouseDown = 0;
+    } else if (e.touches.length === 1) {
+      // Pinch → one finger: continue from that finger without a jump
+      const p = _touchNorm(e.touches[0].clientX, e.touches[0].clientY);
+      isfRenderer.mousePos[0] = isfRenderer._lastMousePos[0] = p[0];
+      isfRenderer.mousePos[1] = isfRenderer._lastMousePos[1] = p[1];
     }
-  });
+  }, { passive: false });
 
+  // iOS Safari ignores user-scalable=no: a two-finger pinch or double-tap
+  // zoomed the whole page, after which every touch landed off-target.
+  // Block page zoom (Safari's proprietary gesture events) app-wide.
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t =>
+    document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+
+  window._sc3TouchReady = true;   // the touch handlers above are installed
   glCanvas.addEventListener('touchcancel', () => {
     _touchCount = 0;
+    if (fluidRenderer) fluidRenderer.fingersClear();
+    _lqFinger('clear');
     isfRenderer.mouseDown = 0;
   });
 
@@ -7449,7 +8025,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     }
 
     function applyCanvasSize(w, h) {
-      // Resize the main canvas
+      // Resize the main canvas and lock it — resize() keeps this size and
+      // only refits the letterboxed display from now on
+      isfRenderer.lockedSize = [w, h];
       glCanvas.width = w;
       glCanvas.height = h;
       isfRenderer.gl.viewport(0, 0, w, h);
@@ -7704,6 +8282,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       ws.onopen = async () => {
         if (reconnectTimer) { clearInterval(reconnectTimer); reconnectTimer = null; }
         _ndiWs = ws;
+        window._ndiWs = ws;
         // Auto-start NDI send on connect (or resume after disconnect)
         const shouldStart = _ndiAutoStartOnConnect || ndiSendingActive;
         if (shouldStart) {
@@ -7727,6 +8306,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // from killing a newer connection (race with bridge.attach closing old WS)
         if (_ndiWs !== ws) return;
         _ndiWs = null;
+        window._ndiWs = null;
         // Pause capture loop but keep UI state — reconnect will resume
         if (ndiSendingActive) {
           pauseNdiSend();

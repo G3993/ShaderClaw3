@@ -1,9 +1,14 @@
-// Audio Analysis Pipeline
-// Extracted from ShaderClaw monolith
+// Audio Analysis Pipeline (ES-module path — layers.js consumers)
+//
+// ALL analysis + smoothing lives in the shared EaselAudio core
+// (js/easel-audio.js) so there is exactly ONE window._audioBus writer at
+// runtime regardless of entry point. This module only owns its analyser /
+// activeAudioEntry state and the FFT texture upload, mirroring js/media.js
+// (the classic-script path index.html actually uses). The old local feature
+// bus and its per-frame smoothing alphas are gone.
 
-import { state, emit } from './state.js';
+import './easel-audio.js'; // side-effect: attaches window.EaselAudio (idempotent)
 
-// Audio state is stored in state.audio but managed here
 let audioCtx = null;
 let audioAnalyser = null;
 let audioDataArray = null;
@@ -13,6 +18,11 @@ let audioLevel = 0, audioBass = 0, audioMid = 0, audioHigh = 0;
 let activeAudioEntry = null;
 let _cachedBarEl = null;
 let _cachedBarId = null;
+let _lastIngestMs = 0;
+
+function _engine() {
+  return (typeof window !== 'undefined' ? window.EaselAudio : globalThis.EaselAudio) || null;
+}
 
 /**
  * Initialize audio context (call on user gesture)
@@ -21,12 +31,8 @@ export function initAudioContext() {
   if (audioCtx) return audioCtx;
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   audioAnalyser = audioCtx.createAnalyser();
-  audioAnalyser.fftSize = 256;
-  audioDataArray = new Uint8Array(audioAnalyser.frequencyBinCount); // 128 bins
-  // Sync to state
-  state.audio.ctx = audioCtx;
-  state.audio.analyser = audioAnalyser;
-  state.audio.dataArray = audioDataArray;
+  audioAnalyser.fftSize = 2048; // 1024 bins — real sub/air resolution
+  audioDataArray = new Uint8Array(audioAnalyser.frequencyBinCount);
   return audioCtx;
 }
 
@@ -43,7 +49,6 @@ export function connectAudioSource(mediaElement) {
   source.connect(audioAnalyser);
   audioAnalyser.connect(audioCtx.destination);
   activeAudioEntry = { element: mediaElement, _sourceNode: source };
-  state.audio.activeEntry = activeAudioEntry;
   return source;
 }
 
@@ -52,62 +57,75 @@ export function connectAudioSource(mediaElement) {
  */
 export function setActiveAudioEntry(entry) {
   activeAudioEntry = entry;
-  state.audio.activeEntry = entry;
 }
 
 /**
- * Per-frame audio analysis — call from render loop
- * Updates FFT texture and level/bass/mid/high values
+ * Per-frame audio analysis — call from render loop.
+ * Feeds the shared EaselAudio core and publishes window._audioBus.
  * @param {WebGLRenderingContext} gl
  */
 export function updateAudioUniforms(gl) {
+  const engine = _engine();
+  const nowMs = performance.now();
+
   if (!audioAnalyser || !activeAudioEntry) {
     audioLevel = audioBass = audioMid = audioHigh = 0;
-    _syncState();
+    if (engine && nowMs - _lastIngestMs >= 4) {
+      _lastIngestMs = nowMs;
+      engine.ingestSilence();
+      engine.publishBus();
+    }
     return;
   }
-  audioAnalyser.getByteFrequencyData(audioDataArray);
-  const len = audioDataArray.length; // 128 bins
 
-  // RMS level
-  let sum = 0;
-  for (let i = 0; i < len; i++) sum += audioDataArray[i] * audioDataArray[i];
-  audioLevel = Math.sqrt(sum / len) / 255.0;
+  if (nowMs - _lastIngestMs >= 4) {
+    _lastIngestMs = nowMs;
+    audioAnalyser.getByteFrequencyData(audioDataArray);
+    const len = audioDataArray.length;
 
-  // Bass (0-15), Mid (16-80), High (81-127)
-  let bassSum = 0, midSum = 0, highSum = 0;
-  for (let i = 0; i < 16; i++) bassSum += audioDataArray[i];
-  for (let i = 16; i < 81; i++) midSum += audioDataArray[i];
-  for (let i = 81; i < len; i++) highSum += audioDataArray[i];
-  audioBass = bassSum / (16 * 255);
-  audioMid = midSum / (65 * 255);
-  audioHigh = highSum / (47 * 255);
+    // Raw RMS level (linear) for the engine's level AGC
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += audioDataArray[i] * audioDataArray[i];
+    const rawLevel = Math.sqrt(sum / len) / 255.0;
 
-  // Upload FFT to GL texture (256x1 LUMINANCE)
-  if (!audioFFTGLTexture) {
-    audioFFTGLTexture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, audioFFTGLTexture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    state.audio.fftGLTexture = audioFFTGLTexture;
-  }
-  gl.bindTexture(gl.TEXTURE_2D, audioFFTGLTexture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, len, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, audioDataArray);
-
-  // Update THREE DataTexture (if THREE is available)
-  if (window.THREE) {
-    if (!audioFFTThreeTexture) {
-      audioFFTThreeTexture = new THREE.DataTexture(audioDataArray, len, 1, THREE.LuminanceFormat);
-      audioFFTThreeTexture.needsUpdate = true;
-      state.audio.fftThreeTexture = audioFFTThreeTexture;
+    if (engine) {
+      engine.ingestSpectrum(audioDataArray, {
+        sampleRate: audioCtx ? audioCtx.sampleRate : 44100,
+        level: rawLevel,
+        byteMinDb: audioAnalyser.minDecibels,
+        byteMaxDb: audioAnalyser.maxDecibels,
+      });
+      const fl = engine.publishBus().floats;
+      audioLevel = fl.audioLevel;
+      audioBass = fl.audioBass;
+      audioMid = fl.audioMid;
+      audioHigh = fl.audioHigh;
     } else {
-      audioFFTThreeTexture.needsUpdate = true;
+      audioLevel = rawLevel;
+    }
+
+    // Upload FFT to GL texture (len x 1 LUMINANCE)
+    if (!audioFFTGLTexture) {
+      audioFFTGLTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, audioFFTGLTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, audioFFTGLTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, len, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, audioDataArray);
+
+    // Update THREE DataTexture (if THREE is available)
+    if (window.THREE) {
+      if (!audioFFTThreeTexture) {
+        audioFFTThreeTexture = new THREE.DataTexture(audioDataArray, len, 1, THREE.LuminanceFormat);
+        audioFFTThreeTexture.needsUpdate = true;
+      } else {
+        audioFFTThreeTexture.needsUpdate = true;
+      }
     }
   }
-
-  _syncState();
 
   // Update audio bar UI (cached DOM ref to avoid querySelector per frame)
   if (activeAudioEntry && activeAudioEntry.id) {
@@ -117,14 +135,6 @@ export function updateAudioUniforms(gl) {
     }
     if (_cachedBarEl) _cachedBarEl.style.width = (audioLevel * 100) + '%';
   }
-}
-
-function _syncState() {
-  state.audio.level = audioLevel;
-  state.audio.bass = audioBass;
-  state.audio.mid = audioMid;
-  state.audio.high = audioHigh;
-  state.audio.fftGLTexture = audioFFTGLTexture;
 }
 
 /**

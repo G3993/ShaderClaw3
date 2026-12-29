@@ -5,9 +5,29 @@
 function _tryGetWebGL(canvas) {
   const isMobile = window.innerWidth <= 900 || /Mobi|Android|iPhone/i.test(navigator.userAgent);
   const power = isMobile ? 'default' : 'high-performance';
-  return canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, powerPreference: power, failIfMajorPerformanceCaveat: false })
+  const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, powerPreference: power, failIfMajorPerformanceCaveat: false })
       || canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, failIfMajorPerformanceCaveat: false })
       || canvas.getContext('experimental-webgl', { antialias: false, preserveDrawingBuffer: true });
+  // fwidth/dFdx/dFdy support (shaders opt in with #extension via isf.js header)
+  if (gl) gl.getExtension('OES_standard_derivatives');
+  return gl;
+}
+
+// Upload the Audio Feature Bus (computed in audio.js) + msgAge to whichever
+// program the caller's loc-resolver points at. Cheap: only sets uniforms the
+// shader actually declares (loc lookup is cached by the resolvers).
+function _uploadAudioBus(gl, locFn) {
+  const bus = (typeof window !== 'undefined' && window._audioBus) || null;
+  if (bus) {
+    const fl = bus.floats;
+    for (const k in fl) { const loc = locFn(k); if (loc) gl.uniform1f(loc, fl[k]); }
+    for (const k in bus.vec2) { const loc = locFn(k); if (loc) gl.uniform2fv(loc, bus.vec2[k]); }
+    for (const k in bus.vec3) { const loc = locFn(k); if (loc) gl.uniform3fv(loc, bus.vec3[k]); }
+    for (const k in bus.vec4) { const loc = locFn(k); if (loc) gl.uniform4fv(loc, bus.vec4[k]); }
+  }
+  // msgAge: -1 = static message (no live utterance)
+  const mLoc = locFn('msgAge');
+  if (mLoc) gl.uniform1f(mLoc, (typeof window !== 'undefined' && typeof window._msgAge === 'number') ? window._msgAge : -1.0);
 }
 
 async function _getWebGLWithRetry(canvas, maxRetries, dbg) {
@@ -136,6 +156,35 @@ class Renderer {
   }
 
   resize() {
+    // Locked size (user picked an explicit canvas size / aspect): keep the
+    // backing store fixed and refit the letterboxed display to the container.
+    if (this.lockedSize) {
+      const lw = this.lockedSize[0], lh = this.lockedSize[1];
+      if (this.canvas.width !== lw || this.canvas.height !== lh) {
+        this.canvas.width = lw;
+        this.canvas.height = lh;
+      }
+      this.gl.viewport(0, 0, lw, lh);
+      const parentEl = this.canvas.parentElement;
+      if (parentEl) {
+        const vpW = parentEl.clientWidth || window.innerWidth;
+        const vpH = parentEl.clientHeight || window.innerHeight;
+        const canvasAspect = lw / lh;
+        if (canvasAspect > vpW / vpH) {
+          this.canvas.style.width = '100%';
+          this.canvas.style.height = (vpW / canvasAspect) + 'px';
+        } else {
+          this.canvas.style.height = '100%';
+          this.canvas.style.width = (vpH * canvasAspect) + 'px';
+        }
+        const threeCanvas = document.getElementById('three-canvas');
+        if (threeCanvas) {
+          threeCanvas.style.width = this.canvas.style.width;
+          threeCanvas.style.height = this.canvas.style.height;
+        }
+      }
+      return;
+    }
     // Cap DPR at 2 on mobile to prevent oversized canvases that kill GPU
     const isMobile = window.innerWidth <= 900 || /Mobi|Android|iPhone/i.test(navigator.userAgent);
     const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 2 : 3);
@@ -143,9 +192,17 @@ class Renderer {
     const pw = parent ? parent.clientWidth : 0;
     const ph = parent ? parent.clientHeight : 0;
     // Fallback to window size if parent has no dimensions yet (mobile layout race)
-    const w = Math.round((pw || window.innerWidth) * dpr);
-    const h = Math.round((ph || window.innerHeight) * dpr);
+    let w = Math.round((pw || window.innerWidth) * dpr);
+    let h = Math.round((ph || window.innerHeight) * dpr);
     if (w < 1 || h < 1) return; // skip if still no dimensions
+    // Cap total pixels to prevent GPU overload on extreme displays (4K@3x DPR = 11M px)
+    const maxPixels = 8294400; // 3840x2160 (4K) — sweet spot for performance
+    const pixels = w * h;
+    if (pixels > maxPixels) {
+      const scale = Math.sqrt(maxPixels / pixels);
+      w = Math.round(w * scale);
+      h = Math.round(h * scale);
+    }
     this.canvas.width = w;
     this.canvas.height = h;
     this.gl.viewport(0, 0, w, h);
@@ -223,6 +280,14 @@ class Renderer {
       const adjusted = Math.max(1, parseInt(line) - headerLines);
       return `Line ${adjusted}`;
     });
+  }
+
+  _imgSize(tex) {
+    if (!tex || tex._placeholder || tex.glTexture === this._defaultTex) return [0, 0];
+    const el = tex.element;
+    if (el) return [el.videoWidth || el.naturalWidth || el.width || 1, el.videoHeight || el.naturalHeight || el.height || 1];
+    if (tex.width && tex.height) return [tex.width, tex.height];
+    return [1, 1];
   }
 
   _getLoc(name) {
@@ -311,13 +376,8 @@ class Renderer {
     if (bgAm) gl.uniform1f(bgAm, audioMid);
     const bgAh = this._getBgLoc('audioHigh');
     if (bgAh) gl.uniform1f(bgAh, audioHigh);
-    // Advanced audio uniforms
-    const bgBh = this._getBgLoc('audioBassHit'); if (bgBh) gl.uniform1f(bgBh, typeof audioBassHit !== 'undefined' ? audioBassHit : 0);
-    const bgMh = this._getBgLoc('audioMidHit');  if (bgMh) gl.uniform1f(bgMh, typeof audioMidHit !== 'undefined' ? audioMidHit : 0);
-    const bgHh = this._getBgLoc('audioHighHit'); if (bgHh) gl.uniform1f(bgHh, typeof audioHighHit !== 'undefined' ? audioHighHit : 0);
-    const bgBt = this._getBgLoc('audioBassTime'); if (bgBt) gl.uniform1f(bgBt, typeof audioBassTime !== 'undefined' ? audioBassTime : 0);
-    const bgMt = this._getBgLoc('audioMidTime');  if (bgMt) gl.uniform1f(bgMt, typeof audioMidTime !== 'undefined' ? audioMidTime : 0);
-    const bgHt = this._getBgLoc('audioHighTime'); if (bgHt) gl.uniform1f(bgHt, typeof audioHighTime !== 'undefined' ? audioHighTime : 0);
+    // Audio Feature Bus (native parity) + msgAge
+    _uploadAudioBus(gl, (n) => this._getBgLoc(n));
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
     gl.enableVertexAttribArray(0);
@@ -397,8 +457,11 @@ class Renderer {
       const sizeLoc = this._getLoc('IMG_SIZE_' + name);
       if (sizeLoc) {
         const el = tex.element;
-        const w = el ? (el.videoWidth || el.naturalWidth || el.width || 1) : 1;
-        const h = el ? (el.videoHeight || el.naturalHeight || el.height || 1) : 1;
+        // Unconnected input (1x1 black placeholder) reports 0x0 so shaders that
+        // test IMG_SIZE_x > 0 fall back to their generative look instead of
+        // sampling black.
+        const sz = this._imgSize(tex);
+        const w = sz[0], h = sz[1];
         gl.uniform2f(sizeLoc, w, h);
       }
       texUnit++;
@@ -421,13 +484,8 @@ class Renderer {
     if (amLoc) gl.uniform1f(amLoc, audioMid);
     const ahLoc = this._getLoc('audioHigh');
     if (ahLoc) gl.uniform1f(ahLoc, audioHigh);
-    // Advanced audio uniforms
-    const bh2 = this._getLoc('audioBassHit'); if (bh2) gl.uniform1f(bh2, typeof audioBassHit !== 'undefined' ? audioBassHit : 0);
-    const mh2 = this._getLoc('audioMidHit');  if (mh2) gl.uniform1f(mh2, typeof audioMidHit !== 'undefined' ? audioMidHit : 0);
-    const hh2 = this._getLoc('audioHighHit'); if (hh2) gl.uniform1f(hh2, typeof audioHighHit !== 'undefined' ? audioHighHit : 0);
-    const bt2 = this._getLoc('audioBassTime'); if (bt2) gl.uniform1f(bt2, typeof audioBassTime !== 'undefined' ? audioBassTime : 0);
-    const mt2 = this._getLoc('audioMidTime');  if (mt2) gl.uniform1f(mt2, typeof audioMidTime !== 'undefined' ? audioMidTime : 0);
-    const ht2 = this._getLoc('audioHighTime'); if (ht2) gl.uniform1f(ht2, typeof audioHighTime !== 'undefined' ? audioHighTime : 0);
+    // Audio Feature Bus (native parity) + msgAge
+    _uploadAudioBus(gl, (n) => this._getLoc(n));
 
     // Variable font texture (for Text shader effects 20 + 22)
     const vfLoc = this._getLoc('varFontTex');
@@ -676,6 +734,7 @@ class Renderer {
     }
     if (layer.program && layer.program !== prog) gl.deleteProgram(layer.program);
     layer.program = prog;
+    layer._frameBase = this.frameIndex;   // FRAMEINDEX restarts at 0 for each new shader, so sims re-seed
     layer.uniformLocs = {};
     return { ok: true, errors: null };
   }
@@ -770,7 +829,7 @@ class Renderer {
     const piLoc = this._getLayerLoc(layer, 'PASSINDEX');
     if (piLoc) gl.uniform1i(piLoc, 0);
     const fiLoc = this._getLayerLoc(layer, 'FRAMEINDEX');
-    if (fiLoc) gl.uniform1i(fiLoc, this.frameIndex);
+    if (fiLoc) gl.uniform1i(fiLoc, this.frameIndex - (layer._frameBase || 0));
 
     // Transparent background flag
     const tbLoc = this._getLayerLoc(layer, '_transparentBg');
@@ -860,8 +919,11 @@ class Renderer {
       const imgSzLoc2 = this._getLayerLoc(layer, 'IMG_SIZE_' + name);
       if (imgSzLoc2) {
         const el = tex.element;
-        const w = el ? (el.videoWidth || el.naturalWidth || el.width || 1) : 1;
-        const h = el ? (el.videoHeight || el.naturalHeight || el.height || 1) : 1;
+        // Unconnected input (1x1 black placeholder) reports 0x0 so shaders that
+        // test IMG_SIZE_x > 0 fall back to their generative look instead of
+        // sampling black.
+        const sz = this._imgSize(tex);
+        const w = sz[0], h = sz[1];
         gl.uniform2f(imgSzLoc2, w, h);
       }
       texUnit++;
@@ -971,13 +1033,8 @@ class Renderer {
     if (amLoc) gl.uniform1f(amLoc, audioMid);
     const ahLoc = this._getLayerLoc(layer, 'audioHigh');
     if (ahLoc) gl.uniform1f(ahLoc, audioHigh);
-    // Advanced audio uniforms
-    const bh3 = this._getLayerLoc(layer, 'audioBassHit'); if (bh3) gl.uniform1f(bh3, typeof audioBassHit !== 'undefined' ? audioBassHit : 0);
-    const mh3 = this._getLayerLoc(layer, 'audioMidHit');  if (mh3) gl.uniform1f(mh3, typeof audioMidHit !== 'undefined' ? audioMidHit : 0);
-    const hh3 = this._getLayerLoc(layer, 'audioHighHit'); if (hh3) gl.uniform1f(hh3, typeof audioHighHit !== 'undefined' ? audioHighHit : 0);
-    const bt3 = this._getLayerLoc(layer, 'audioBassTime'); if (bt3) gl.uniform1f(bt3, typeof audioBassTime !== 'undefined' ? audioBassTime : 0);
-    const mt3 = this._getLayerLoc(layer, 'audioMidTime');  if (mt3) gl.uniform1f(mt3, typeof audioMidTime !== 'undefined' ? audioMidTime : 0);
-    const ht3 = this._getLayerLoc(layer, 'audioHighTime'); if (ht3) gl.uniform1f(ht3, typeof audioHighTime !== 'undefined' ? audioHighTime : 0);
+    // Audio Feature Bus (native parity) + msgAge
+    _uploadAudioBus(gl, (n) => this._getLayerLoc(layer, n));
 
     // Variable font texture (effects 20 + 22)
     const vfLoc = this._getLayerLoc(layer, 'varFontTex');
@@ -1038,6 +1095,17 @@ class Renderer {
       if (hpLoc) gl.uniform3f(hpLoc, mediaPipeMgr.handPos[0], mediaPipeMgr.handPos[1], mediaPipeMgr.handPos[2]);
       const hp2Loc = this._getLayerLoc(layer, 'mpHandPos2');
       if (hp2Loc) gl.uniform3f(hp2Loc, mediaPipeMgr.handPos2[0], mediaPipeMgr.handPos2[1], mediaPipeMgr.handPos2[2]);
+      // Pose-active flag: shaders use this to gate body-tracking effects without
+      // relying on stale pose texture contents when pose mode is off.
+      const paLoc = this._getLayerLoc(layer, 'mpPoseActive');
+      if (paLoc) {
+        const poseLive = !!(mediaPipeMgr.modes && mediaPipeMgr.modes.pose && mediaPipeMgr.poseTex && mediaPipeMgr._lastPoseLandmarks);
+        gl.uniform1f(paLoc, poseLive ? 1.0 : 0.0);
+      }
+    } else {
+      // Pose inactive when MediaPipe itself is off — still zero the uniform if used.
+      const paLoc = this._getLayerLoc(layer, 'mpPoseActive');
+      if (paLoc) gl.uniform1f(paLoc, 0.0);
     }
 
     return texUnit;
@@ -1058,7 +1126,7 @@ class Renderer {
     const tdLoc2 = this._getLayerLoc(layer, 'TIMEDELTA');
     if (tdLoc2) gl.uniform1f(tdLoc2, Math.min(rawDt, 0.1));
     const fiLoc = this._getLayerLoc(layer, 'FRAMEINDEX');
-    if (fiLoc) gl.uniform1i(fiLoc, this.frameIndex);
+    if (fiLoc) gl.uniform1i(fiLoc, this.frameIndex - (layer._frameBase || 0));
     const tbLoc = this._getLayerLoc(layer, '_transparentBg');
     if (tbLoc) gl.uniform1f(tbLoc, layer.transparentBg ? 1.0 : 0.0);
     const vgLoc2 = this._getLayerLoc(layer, '_voiceGlitch');
@@ -1105,12 +1173,7 @@ class Renderer {
     const mpAbLoc = this._getLayerLoc(layer, 'audioBass');  if (mpAbLoc) gl.uniform1f(mpAbLoc, audioBass);
     const mpAmLoc = this._getLayerLoc(layer, 'audioMid');   if (mpAmLoc) gl.uniform1f(mpAmLoc, audioMid);
     const mpAhLoc = this._getLayerLoc(layer, 'audioHigh');  if (mpAhLoc) gl.uniform1f(mpAhLoc, audioHigh);
-    const mpBhLoc = this._getLayerLoc(layer, 'audioBassHit');  if (mpBhLoc) gl.uniform1f(mpBhLoc, typeof audioBassHit !== 'undefined' ? audioBassHit : 0);
-    const mpMhLoc = this._getLayerLoc(layer, 'audioMidHit');   if (mpMhLoc) gl.uniform1f(mpMhLoc, typeof audioMidHit !== 'undefined' ? audioMidHit : 0);
-    const mpHhLoc = this._getLayerLoc(layer, 'audioHighHit');  if (mpHhLoc) gl.uniform1f(mpHhLoc, typeof audioHighHit !== 'undefined' ? audioHighHit : 0);
-    const mpBtLoc = this._getLayerLoc(layer, 'audioBassTime'); if (mpBtLoc) gl.uniform1f(mpBtLoc, typeof audioBassTime !== 'undefined' ? audioBassTime : 0);
-    const mpMtLoc = this._getLayerLoc(layer, 'audioMidTime');  if (mpMtLoc) gl.uniform1f(mpMtLoc, typeof audioMidTime !== 'undefined' ? audioMidTime : 0);
-    const mpHtLoc = this._getLayerLoc(layer, 'audioHighTime'); if (mpHtLoc) gl.uniform1f(mpHtLoc, typeof audioHighTime !== 'undefined' ? audioHighTime : 0);
+    _uploadAudioBus(gl, (n) => this._getLayerLoc(layer, n));
     // FFT texture
     const mpFftLoc = this._getLayerLoc(layer, 'audioFFT');
     if (mpFftLoc && audioFFTGLTexture) {
@@ -1164,8 +1227,11 @@ class Renderer {
       const imgSzLoc = this._getLayerLoc(layer, 'IMG_SIZE_' + name);
       if (imgSzLoc) {
         const el = tex.element;
-        const w = el ? (el.videoWidth || el.naturalWidth || el.width || 1) : 1;
-        const h = el ? (el.videoHeight || el.naturalHeight || el.height || 1) : 1;
+        // Unconnected input (1x1 black placeholder) reports 0x0 so shaders that
+        // test IMG_SIZE_x > 0 fall back to their generative look instead of
+        // sampling black.
+        const sz = this._imgSize(tex);
+        const w = sz[0], h = sz[1];
         gl.uniform2f(imgSzLoc, w, h);
       }
       texUnit++;
@@ -1251,7 +1317,10 @@ class Renderer {
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      if (pass.persistent && pass.ppFBO) {
+      // Swap after EVERY buffer pass, not just persistent ones: later passes read the
+      // "current" side, so a one-frame scene buffer that never swapped was read empty
+      // (every shader with a non-persistent TARGET rendered black).
+      if (pass.ppFBO) {
         pass.ppFBO.current ^= 1;
       }
     }

@@ -1,24 +1,220 @@
 /*{
-  "CATEGORIES": ["Generator"],
+  "CATEGORIES": [
+    "Generator"
+  ],
   "DESCRIPTION": "Rainbow Flower — layered petal rings with simplex noise distortion, hue cycling, depth, and audio reactivity",
   "INPUTS": [
-    { "NAME": "hueShift", "LABEL": "Hue Shift", "TYPE": "float", "MIN": 0.0, "MAX": 1.0, "DEFAULT": 0.0 },
-    { "NAME": "hueRange", "LABEL": "Hue Range", "TYPE": "float", "MIN": 0.0, "MAX": 2.0, "DEFAULT": 1.0 },
-    { "NAME": "saturation", "LABEL": "Saturation", "TYPE": "float", "MIN": 0.0, "MAX": 1.5, "DEFAULT": 0.6 },
-    { "NAME": "brightness", "LABEL": "Brightness", "TYPE": "float", "MIN": 0.0, "MAX": 2.0, "DEFAULT": 0.6 },
-    { "NAME": "petalCount", "LABEL": "Petals", "TYPE": "float", "MIN": 1.0, "MAX": 12.0, "DEFAULT": 5.0 },
-    { "NAME": "layers", "LABEL": "Layers", "TYPE": "float", "MIN": 5.0, "MAX": 60.0, "DEFAULT": 40.0 },
-    { "NAME": "bloom", "LABEL": "Bloom", "TYPE": "float", "MIN": 0.0, "MAX": 1.0, "DEFAULT": 0.5 },
-    { "NAME": "depth", "LABEL": "Depth", "TYPE": "float", "MIN": 0.0, "MAX": 2.0, "DEFAULT": 1.0 },
-    { "NAME": "noiseAmount", "LABEL": "Noise", "TYPE": "float", "MIN": 0.0, "MAX": 2.0, "DEFAULT": 1.0 },
-    { "NAME": "spinSpeed", "LABEL": "Spin", "TYPE": "float", "MIN": -3.0, "MAX": 3.0, "DEFAULT": 0.0 },
-    { "NAME": "pulseSpeed", "LABEL": "Pulse", "TYPE": "float", "MIN": 0.0, "MAX": 3.0, "DEFAULT": 1.25 },
-    { "NAME": "scale", "LABEL": "Scale", "TYPE": "float", "MIN": 0.2, "MAX": 4.0, "DEFAULT": 1.0 },
-    { "NAME": "centerX", "LABEL": "Center X", "TYPE": "float", "MIN": -1.0, "MAX": 1.0, "DEFAULT": 0.0 },
-    { "NAME": "centerY", "LABEL": "Center Y", "TYPE": "float", "MIN": -1.0, "MAX": 1.0, "DEFAULT": 0.0 },
-    { "NAME": "audioReact", "LABEL": "Audio React", "TYPE": "float", "MIN": 0.0, "MAX": 1.0, "DEFAULT": 0.5 },
-    { "NAME": "bgColor", "LABEL": "Background", "TYPE": "color", "DEFAULT": [0.0, 0.0, 0.0, 1.0] },
-    { "NAME": "transparentBg", "LABEL": "Transparent", "TYPE": "bool", "DEFAULT": false }
+    {
+      "NAME": "bloom",
+      "LABEL": "Bloom",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0.5
+    },
+    {
+      "NAME": "shadowStrength",
+      "LABEL": "Shadow Strength",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1.5,
+      "DEFAULT": 0.6
+    },
+    {
+      "NAME": "shadowSoftness",
+      "LABEL": "Shadow Softness",
+      "TYPE": "float",
+      "MIN": 0.5,
+      "MAX": 6,
+      "DEFAULT": 2
+    },
+    {
+      "NAME": "innerShadow",
+      "LABEL": "Inner Shadow",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0.45
+    },
+    {
+      "NAME": "rimLight",
+      "LABEL": "Rim Light",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1.5,
+      "DEFAULT": 0.35
+    },
+    {
+      "NAME": "ambientOcclusion",
+      "LABEL": "Ambient Occlusion",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0.4
+    },
+    {
+      "NAME": "petalCount",
+      "LABEL": "Petals",
+      "TYPE": "float",
+      "MIN": 1,
+      "MAX": 12,
+      "DEFAULT": 5,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "layers",
+      "LABEL": "Layers",
+      "TYPE": "float",
+      "MIN": 5,
+      "MAX": 60,
+      "DEFAULT": 40,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "depth",
+      "LABEL": "Depth",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "depthFalloff",
+      "LABEL": "Depth Falloff",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 0.7,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "scale",
+      "LABEL": "Scale",
+      "TYPE": "float",
+      "MIN": 0.2,
+      "MAX": 4,
+      "DEFAULT": 1,
+      "GROUP": "Shape / Geometry"
+    },
+    {
+      "NAME": "noiseAmount",
+      "LABEL": "Noise",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "spinSpeed",
+      "LABEL": "Spin",
+      "TYPE": "float",
+      "MIN": -3,
+      "MAX": 3,
+      "DEFAULT": 0,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "pulseSpeed",
+      "LABEL": "Pulse",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 3,
+      "DEFAULT": 1.25,
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "hueShift",
+      "LABEL": "Hue Shift",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "hueRange",
+      "LABEL": "Hue Range",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "saturation",
+      "LABEL": "Saturation",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1.5,
+      "DEFAULT": 0.42,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "brightness",
+      "LABEL": "Brightness",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 0.6,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "petalContrast",
+      "LABEL": "Petal Contrast",
+      "TYPE": "float",
+      "MIN": 0.5,
+      "MAX": 2.5,
+      "DEFAULT": 1.2,
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "centerX",
+      "LABEL": "Center X",
+      "TYPE": "float",
+      "MIN": -1,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "GROUP": "Camera / Layout"
+    },
+    {
+      "NAME": "centerY",
+      "LABEL": "Center Y",
+      "TYPE": "float",
+      "MIN": -1,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "GROUP": "Camera / Layout"
+    },
+    {
+      "NAME": "bgColor",
+      "LABEL": "Background",
+      "TYPE": "color",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "transparentBg",
+      "LABEL": "Transparent",
+      "TYPE": "bool",
+      "DEFAULT": true,
+      "GROUP": "Background"
+    },
+    {
+      "NAME": "audioReact",
+      "LABEL": "Audio React",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0.5,
+      "GROUP": "Audio Reactivity"
+    }
   ]
 }*/
 
@@ -31,6 +227,12 @@ const float PI2 = 6.2831852;
 
 #define SF 1.0 / min(RENDERSIZE.x, RENDERSIZE.y)
 #define SS(l, s) smoothstep(SF, -SF, l - s)
+
+// Soft-AA edge using fwidth so petal silhouettes stay crisp at any scale.
+float aaEdge(float x) {
+    float w = max(fwidth(x), 1e-5);
+    return smoothstep(w, -w, x);
+}
 
 vec4 hueToColor(float v) {
     return saturation + brightness * cos(6.3 * v + vec4(0.0, 23.0, 21.0, 0.0));
@@ -90,14 +292,18 @@ void main() {
     // Scale
     uv /= max(scale, 0.01);
 
-    // Audio
+    // Audio (non-gating: floor keeps shader alive at audio=0).
     float aBass = audioBass * audioReact;
     float aMid = audioMid * audioReact;
     float aHigh = audioHigh * audioReact;
     float aLevel = audioLevel * audioReact;
 
-    // Audio-reactive scale pulse
-    uv /= 1.0 + aBass * 0.15;
+    // Idle ambient pulse so motion + glow exist without audio.
+    float idleP = 0.5 + 0.5 * sin(TIME * 0.7);
+    float idleQ = 0.5 + 0.5 * sin(TIME * 1.3 + 1.7);
+
+    // Audio-reactive scale pulse (idle breath when silent).
+    uv /= 1.0 + aBass * 0.15 + idleP * 0.02;
 
     // Spin rotation
     float spinAngle = TIME * spinSpeed + aBass * 0.3;
@@ -137,36 +343,82 @@ void main() {
         zn += aBass * 0.008 * t;
         zn += aHigh * 0.003 * (1.0 - t) * sin(angle * 8.0 + TIME * 5.0);
 
-        float d = SS(l, zn);
+        // Soft-AA petal edge — fwidth-based so it stays clean at any zoom.
+        float edge = l - zn;
+        float d = aaEdge(edge);
 
         // Hue: shifted + range-scaled per layer
         float rn = hash11(i);
-        float hueVal = rn * hueRange + hueShift + aMid * 0.1;
+        float hueVal = rn * hueRange + hueShift + aMid * 0.1 + idleQ * 0.02;
         vec3 col = hueToColor(hueVal).rgb;
 
-        // Depth shading: inner layers slightly darker
-        col *= 0.7 + 0.3 * t;
+        // Layered depth shading — inner layers progressively darker
+        // by depthFalloff^layer-distance, giving real recession.
+        float depthShade = pow(t, depthFalloff);
+        col *= mix(0.30, 1.05, depthShade);
+
+        // Petal contrast — exaggerate the bright/dark range per layer.
+        col = mix(vec3(0.5), col, petalContrast);
+
+        // Inner shadow — petal interior darkens toward the centre,
+        // suggesting curved petal undersides catching less light.
+        float interior = 1.0 - smoothstep(0.0, 0.15, l);
+        col *= 1.0 - interior * innerShadow * (1.0 - t);
+
+        // Ring-light removed — was blowing out the petals into a whitewashed
+        // halo. Specular tip retained for crest definition only.
+        float spec = exp(-pow((l - zn) * 220.0 / max(shadowSoftness, 0.5), 2.0));
+        col += vec3(1.4, 1.3, 1.1) * spec * (0.7 + 0.3 * petalMod) * t * rimLight;
+
+        // Petal-face HDR boost: lift the bright side of each petal so the
+        // colourful highlights punch above 1.0 and bloom can grab them.
+        // Toned down peak so the bloom pipeline catches it gentler.
+        float petalFace = max(petalMod, 0.0);
+        col += col * petalFace * (0.25 + idleP * 0.10) * t;
 
         result = mix(result, col, d);
 
-        // Dark edge outline between layers
+        // Dropped shadow under each petal — outer ring of darker pixels
+        // beyond the petal edge so layers cast onto the layer below.
+        float shadowRing = SS(l - SF * shadowSoftness * (1.0 + i * 0.04), zn)
+                         - SS(l, zn);
+        result = mix(result, vec3(0.0),
+                     shadowRing * shadowStrength * t * 0.6);
+
+        // Dark edge outline between layers — kept from original.
         float dd = SS(l, zn) * SS(zn - SF, l);
         result = mix(result, vec3(0.0), dd * (0.6 + 0.4 * depth));
+
+        // Ambient occlusion — every petal layer slightly darkens the
+        // accumulated colour so deep stacks feel recessed.
+        result *= 1.0 - d * ambientOcclusion * 0.05;
     }
 
-    // Center glow
-    float centerGlow = exp(-l * l * 20.0) * bloom * 0.5;
-    result += vec3(1.0, 0.95, 0.9) * centerGlow * (1.0 + aBass * 0.5);
+    // Center glow — HDR core so bloom flares the heart of the flower.
+    float centerCore = exp(-l * l * 80.0);
+    float centerHalo = exp(-l * l * 20.0);
+    float centerGlow = (centerHalo * 0.5 + centerCore * 1.6) * (0.5 + bloom * 0.5);
+    result += vec3(1.0, 0.95, 0.9) * centerGlow
+            * (1.7 + aBass * 0.6 + idleP * 0.25);
+
+    // Pollen sparks — tiny HDR specks near the centre (alive at audio=0).
+    float sparkA = exp(-pow(l * 9.0 - 1.2, 2.0) * 6.0);
+    float sparkMod = 0.5 + 0.5 * sin(atan(uv.y, uv.x) * 9.0 + TIME * 2.3);
+    result += vec3(1.4, 1.2, 0.7) * sparkA * sparkMod
+            * (0.35 + aHigh * 0.6 + idleQ * 0.1);
 
     // Vignette
     float vig = 1.0 - smoothstep(0.4, 1.2, l * scale);
     result *= 0.7 + 0.3 * vig;
 
-    result = clamp(result, 0.0, 1.0);
+    // No tonemap, no clamp at top end — let Phase Q v4 bloom see HDR peaks.
+    result = max(result, 0.0);
+
+    // Bee/fly easter egg removed — the drifting dot was distracting.
 
     if (transparentBg) {
         float lum = dot(result, vec3(0.299, 0.587, 0.114));
-        float a = max(lum, 1.0 - smoothstep(0.0, 0.02, l - 0.01));
+        float a = clamp(max(lum, 1.0 - smoothstep(0.0, 0.02, l - 0.01)), 0.0, 1.0);
         gl_FragColor = vec4(result, a);
     } else {
         gl_FragColor = vec4(result, 1.0);

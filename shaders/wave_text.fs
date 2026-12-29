@@ -1,60 +1,115 @@
 /*{
-  "CATEGORIES": ["Generator", "Text"],
+  "CATEGORIES": [
+    "Generator",
+    "Text"
+  ],
   "DESCRIPTION": "Text waving like a flag — sine wave displacement per letter",
   "INPUTS": [
-    { "NAME": "msg", "TYPE": "text", "DEFAULT": "ETHEREA", "MAX_LENGTH": 12 },
-    { "NAME": "speed", "TYPE": "float", "MIN": 0.2, "MAX": 5.0, "DEFAULT": 1.5 },
-    { "NAME": "amplitude", "TYPE": "float", "MIN": 0.0, "MAX": 0.15, "DEFAULT": 0.06 },
-    { "NAME": "frequency", "TYPE": "float", "MIN": 0.5, "MAX": 5.0, "DEFAULT": 2.0 },
-    { "NAME": "textColor", "TYPE": "color", "DEFAULT": [1.0, 0.9, 0.3, 1.0] },
-    { "NAME": "bgColor", "TYPE": "color", "DEFAULT": [0.0, 0.0, 0.0, 1.0] },
-    { "NAME": "textScale", "TYPE": "float", "MIN": 0.3, "MAX": 2.0, "DEFAULT": 1.0 },
-    { "NAME": "transparentBg", "TYPE": "bool", "DEFAULT": false }
+    {
+      "NAME": "msg",
+      "TYPE": "text",
+      "DEFAULT": "AVA",
+      "MAX_LENGTH": 12,
+      "LABEL": "Message",
+      "GROUP": "Text"
+    },
+    {
+      "NAME": "textScale",
+      "TYPE": "float",
+      "MIN": 0.3,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "LABEL": "Text Size",
+      "GROUP": "Text"
+    },
+    {
+      "NAME": "speed",
+      "TYPE": "float",
+      "MIN": 0.2,
+      "MAX": 5,
+      "DEFAULT": 1.5,
+      "LABEL": "Speed",
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "amplitude",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 0.15,
+      "DEFAULT": 0.06,
+      "LABEL": "Amplitude",
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "frequency",
+      "TYPE": "float",
+      "MIN": 0.5,
+      "MAX": 5,
+      "DEFAULT": 2,
+      "LABEL": "Frequency",
+      "GROUP": "Motion / Animation"
+    },
+    {
+      "NAME": "textColor",
+      "TYPE": "color",
+      "DEFAULT": [
+        1,
+        0.9,
+        0.3,
+        1
+      ],
+      "LABEL": "Text Color",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "hueShift",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 1,
+      "DEFAULT": 0,
+      "LABEL": "Hue Shift",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "colorBoost",
+      "TYPE": "float",
+      "MIN": 0,
+      "MAX": 2,
+      "DEFAULT": 1,
+      "LABEL": "Color Boost",
+      "GROUP": "Color"
+    },
+    {
+      "NAME": "bgColor",
+      "TYPE": "color",
+      "DEFAULT": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "GROUP": "Background",
+      "LABEL": "Background"
+    },
+    {
+      "NAME": "transparentBg",
+      "TYPE": "bool",
+      "DEFAULT": true,
+      "GROUP": "Background",
+      "LABEL": "Transparent BG"
+    }
   ]
 }*/
 
-// ---- Font engine: 5x7 bitmap font packed into two floats ----
-
-vec2 charData(int ch) {
-    if (ch == 0)  return vec2(1033777.0, 14897.0);
-    if (ch == 1)  return vec2(1001022.0, 31281.0);
-    if (ch == 2)  return vec2(541230.0, 14896.0);
-    if (ch == 3)  return vec2(575068.0, 29265.0);
-    if (ch == 4)  return vec2(999967.0, 32272.0);
-    if (ch == 5)  return vec2(999952.0, 32272.0);
-    if (ch == 6)  return vec2(771630.0, 14896.0);
-    if (ch == 7)  return vec2(1033777.0, 17969.0);
-    if (ch == 8)  return vec2(135310.0, 14468.0);
-    if (ch == 9)  return vec2(68172.0, 7234.0);
-    if (ch == 10) return vec2(807505.0, 18004.0);
-    if (ch == 11) return vec2(541215.0, 16912.0);
-    if (ch == 12) return vec2(706097.0, 18293.0);
-    if (ch == 13) return vec2(640561.0, 18229.0);
-    if (ch == 14) return vec2(575022.0, 14897.0);
-    if (ch == 15) return vec2(999952.0, 31281.0);
-    if (ch == 16) return vec2(579149.0, 14897.0);
-    if (ch == 17) return vec2(1004113.0, 31281.0);
-    if (ch == 18) return vec2(460334.0, 14896.0);
-    if (ch == 19) return vec2(135300.0, 31876.0);
-    if (ch == 20) return vec2(575022.0, 17969.0);
-    if (ch == 21) return vec2(567620.0, 17969.0);
-    if (ch == 22) return vec2(710513.0, 17969.0);
-    if (ch == 23) return vec2(141873.0, 17962.0);
-    if (ch == 24) return vec2(135300.0, 17962.0);
-    if (ch == 25) return vec2(139807.0, 31778.0);
-    return vec2(0.0, 0.0);
-}
+// ---- Font engine ----
+// Atlas-based (replaces legacy hardcoded 5x7 packed-bit charData() bitmap
+// with a sample from the shared, high-resolution fontAtlasTex).
 
 float charPixel(int ch, float col, float row) {
-    vec2 data = charData(ch);
-    float rowIdx = floor(row);
-    float rowVal;
-    if (rowIdx < 4.0) {
-        rowVal = mod(floor(data.x / pow(32.0, rowIdx)), 32.0);
-    } else {
-        rowVal = mod(floor(data.y / pow(32.0, rowIdx - 4.0)), 32.0);
-    }
-    return mod(floor(rowVal / pow(2.0, 4.0 - floor(col))), 2.0);
+    if (ch < 0 || ch > 36) return 0.0;
+    vec2 uv = vec2(col / 5.0, row / 7.0);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    return smoothstep(0.1, 0.55, texture2D(fontAtlasTex, vec2((float(ch) + uv.x) / 37.0, uv.y)).r);
 }
 
 int getChar(int slot) {
@@ -104,6 +159,15 @@ void main() {
 
     int numChars = charCount();
 
+    // ---- Soft-knee audio conditioning (playbook standard snippet) ----
+    float bassP = pow(clamp(smoothstep(0.05, 0.85, audioBass), 0.0, 1.0), 1.6);
+    float midP  = pow(clamp(smoothstep(0.08, 0.85, audioMid),  0.0, 1.0), 1.3);
+    float highP = pow(clamp(smoothstep(0.10, 0.90, audioHigh), 0.0, 1.0), 1.2);
+    float drive = 0.25 + 0.75 * clamp(smoothstep(0.05, 0.9, audioEnergy), 0.0, 1.0);
+    float kick  = audioBeatPulse * audioBeatPulse;
+    float musicTime = TIME * (0.85 + 0.30 * drive); // energy paces the wave
+    float amp = amplitude * (1.0 + 0.28 * bassP);   // bass swells the wave
+
     // Character cell dimensions
     float charW = 0.09 * textScale;
     float charH = charW * 1.5;
@@ -129,13 +193,13 @@ void main() {
         int ch = getChar(i);
 
         // Per-letter wave phase
-        float phase = float(i) * frequency + TIME * speed;
+        float phase = float(i) * frequency + musicTime * speed;
 
         // Vertical displacement
-        float yOff = sin(phase) * amplitude;
+        float yOff = sin(phase) * amp;
 
-        // Tilt from wave derivative (subtle rotation via skew)
-        float tilt = cos(phase) * amplitude * 3.0;
+        // Tilt from wave derivative (subtle rotation via skew; mids add ripple)
+        float tilt = cos(phase) * amp * 3.0 * (1.0 + 0.30 * midP);
 
         // Cell origin (bottom-left corner before displacement)
         float cellX = startX + float(i) * cellStep;
@@ -189,10 +253,24 @@ void main() {
         );
     }
 
-    // Main text layer on top
+    // Main text layer on top (highs + beat pulse sparkle the glyphs)
     if (mainHit > 0.5) {
-        result = vec4(textColor.rgb, textColor.a);
+        result = vec4(textColor.rgb * (1.0 + 0.35 * highP + 0.30 * kick), textColor.a);
     }
+
+    // ---- universal color block (defaults = no-op) ----
+    vec3 uc = result.rgb;
+    float ucL = dot(uc, vec3(0.299, 0.587, 0.114));
+    uc = mix(vec3(ucL), uc, colorBoost);                     // saturation
+    if (hueShift > 0.0005) {                                  // cheap hue rotate (YIQ)
+        float hA = hueShift * 6.2831853;
+        float hC = cos(hA), hS = sin(hA);
+        mat3 hM = mat3(0.299,0.587,0.114, 0.299,0.587,0.114, 0.299,0.587,0.114)
+                + hC * mat3(0.701,-0.587,-0.114, -0.299,0.413,-0.114, -0.300,-0.588,0.886)
+                + hS * mat3(0.168,0.330,-0.497, -0.328,0.035,0.292, 1.250,-1.050,-0.203);
+        uc = clamp(hM * uc, 0.0, 1.0);
+    }
+    result.rgb = uc;
 
     gl_FragColor = result;
 }
