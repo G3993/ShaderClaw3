@@ -5070,5 +5070,66 @@
     "id": 1628,
     "title": "Wash Stipple Veil",
     "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator",
+      "Audio Reactive"
+    ],
+    "description": "Ring Body \u2014 a human figure built from cross-section rings of dots that vibrate and ripple from feet to head, on gray",
+    "file": "ring_body.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1629,
+    "title": "Ring Body",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator"
+    ],
+    "description": "Line Figure \u2014 a nested-contour line drawing of a figure that sways, breathes and ripples with pulses running through the lines",
+    "file": "line_figure.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1630,
+    "title": "Line Figure",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator"
+    ],
+    "description": "Two Figures \u2014 two silhouettes in a flowing field of arrowed lines, with aura rings leaving each body in turn",
+    "file": "two_figures.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1631,
+    "title": "Two Figures",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator"
+    ],
+    "description": "Patterny \u2014 red and blue flower-pattern hybrids that morph, pulse in size and trace their paths, with a full matrix view. Shapes after Pierre Baudin's 162 Shape Hybrid Matrix",
+    "file": "patterny.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1632,
+    "title": "Patterny",
+    "type": "generator"
+  },
+  {
+    "categories": [
+      "Generator"
+    ],
+    "description": "Grid Cube \u2014 a flight through a lattice of light points with trails and rays meeting at the vanishing point",
+    "file": "grid_cube.fs",
+    "hasVertex": false,
+    "hidden": false,
+    "id": 1633,
+    "title": "Grid Cube",
+    "type": "generator"
   }
 ]
